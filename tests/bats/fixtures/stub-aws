@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Stub for `aws`: records its arguments, prints $STUB_JSON, exits $STUB_RC (default 0).
+set -euo pipefail
+printf '%s\n' "$*" >>"${STUB_LOG:?}"
+if [ -n "${STUB_JSON:-}" ]; then cat "$STUB_JSON"; fi
+exit "${STUB_RC:-0}"

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Stub for `packer console`: answers var.* expressions from STUB_<NAME> variables.
+set -euo pipefail
+read -r expr
+case "$expr" in
+  var.extra_prefix) printf '%s\n' "${STUB_EXTRA_PREFIX-}" ;;
+  var.git_commit) printf '%s\n' "${STUB_GIT_COMMIT:-local}" ;;
+  var.base_ami_id) printf '%s\n' "${STUB_BASE_AMI_ID:-ami-0123456789abcdef0}" ;;
+  *) echo "stub-packer: unexpected $expr" >&2; exit 1 ;;
+esac

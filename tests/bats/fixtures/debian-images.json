@@ -1,0 +1,8 @@
+{
+  "Images": [
+    {"ImageId": "ami-0ccccccccccccccc1", "Name": "debian-13-amd64-20261010-2250", "CreationDate": "2026-10-10T12:00:00.000Z", "RootDeviceName": "/dev/xvda", "OwnerId": "111111111111"},
+    {"ImageId": "ami-0ccccccccccccccc2", "Name": "debian-13-amd64-20261110-2300", "CreationDate": "2026-11-10T12:00:00.000Z", "RootDeviceName": "/dev/xvda", "OwnerId": "111111111111"},
+    {"ImageId": "ami-0ccccccccccccccc3", "Name": "debian-13-amd64-daily-20261201-2400", "CreationDate": "2026-12-01T12:00:00.000Z", "RootDeviceName": "/dev/xvda", "OwnerId": "111111111111"},
+    {"ImageId": "ami-0ccccccccccccccc4", "Name": "debian-13-backports-amd64-20261202-2401", "CreationDate": "2026-12-02T12:00:00.000Z", "RootDeviceName": "/dev/xvda", "OwnerId": "111111111111"}
+  ]
+}

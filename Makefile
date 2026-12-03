@@ -6,8 +6,11 @@ SHELL := /bin/bash
 UV ?= uv
 RUN := tools/run-in-container.sh
 IMAGE_DIR := images/rabbitmq-debian13
+GUARD := scripts/check-release-vars.sh
+DEV_VARS := -var-file=common.pkrvars.hcl -var-file=dev.pkrvars.hcl
+RELEASE_VARS := -var-file=common.pkrvars.hcl -var-file=release.pkrvars.hcl
 
-.PHONY: help setup fmt lint lint-py lint-shell lint-packer lint-ansible lint-actions validate test test-py test-bats test-container forbidden-terms gitleaks ci clean
+.PHONY: help setup fmt lint lint-py lint-shell lint-packer lint-ansible lint-actions validate bake-dev bake-release test test-py test-bats test-container forbidden-terms gitleaks ci clean
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -44,16 +47,45 @@ lint-actions:
 	  $(UV) run zizmor --offline .github/workflows; \
 	else echo "actionlint + zizmor: phase 008"; fi
 
-validate: ## packer validate with production-shaped values
-	echo "packer validate: phase 002"
+validate: ## packer validate with production-shaped values, plus runs that must fail
+	cd $(IMAGE_DIR) && packer init . >/dev/null
+	$(GUARD) $(IMAGE_DIR) $(DEV_VARS)
+	$(GUARD) $(IMAGE_DIR) $(RELEASE_VARS) -var git_commit=abc1234
+	cd $(IMAGE_DIR) && packer validate $(DEV_VARS) .
+	cd $(IMAGE_DIR) && packer validate $(RELEASE_VARS) -var git_commit=abc1234 .
+	# Negative runs: each MUST fail, and for the expected reason (L-02: no vacuous negatives).
+	cd $(IMAGE_DIR); \
+	if out=$$(packer validate -var-file=common.pkrvars.hcl -var base_ami_id= . 2>&1); then \
+	  echo "FAIL: validate accepted an empty base_ami_id"; exit 1; fi; \
+	if [[ $$out != *"base_ami_id must be"* ]]; then echo "FAIL: wrong reason: $$out"; exit 1; fi; \
+	if out=$$(packer validate -var-file=common.pkrvars.hcl -var ssh_interface=telnet . 2>&1); then \
+	  echo "FAIL: validate accepted an unknown ssh_interface"; exit 1; fi; \
+	if [[ $$out != *"ssh_interface must be"* ]]; then echo "FAIL: wrong reason: $$out"; exit 1; fi
+	rc=0; $(GUARD) $(IMAGE_DIR) $(RELEASE_VARS) >/dev/null 2>&1 || rc=$$?; \
+	if [ "$$rc" -ne 3 ]; then echo "FAIL: release with git_commit=local: guard exit $$rc, expected 3"; exit 1; fi
+	rc=0; $(GUARD) --bake $(IMAGE_DIR) $(DEV_VARS) >/dev/null 2>&1 || rc=$$?; \
+	if [ "$$rc" -ne 4 ]; then echo "FAIL: placeholder base AMI: guard exit $$rc, expected 4"; exit 1; fi
+	echo "validate: 2 positive, 4 negative runs as expected"
+
+# ── L3: real AWS bakes. A HUMAN runs these, with their own credentials; agents and CI never do.
+bake-dev: ## (human, L3) Bake a test- AMI from this checkout
+	$(GUARD) --bake $(IMAGE_DIR) $(DEV_VARS)
+	cd $(IMAGE_DIR) && packer init . && packer build $(DEV_VARS) -var skip_create_ami=false .
+
+bake-release: ## (human, L3) Bake a release AMI from a clean, committed HEAD
+	if [ -n "$$(git status --porcelain)" ]; then echo "refused: uncommitted changes"; exit 1; fi
+	$(GUARD) --bake $(IMAGE_DIR) $(RELEASE_VARS) -var git_commit=$$(git rev-parse HEAD)
+	cd $(IMAGE_DIR) && packer init . && packer build $(RELEASE_VARS) -var git_commit=$$(git rev-parse HEAD) -var skip_create_ami=false .
 
 test: test-py test-bats ## Unit + policy tests (L1)
 
 test-py:
 	$(UV) run pytest -q
 
-test-bats:
-	$(RUN) BATS_IMAGE -- --recursive --timing tests/bats
+test-bats: ## bats unit tests, in the pinned bats image plus jq (built locally once)
+	. tools/versions.env; \
+	docker build -q --build-arg BATS_IMAGE="$$BATS_IMAGE" -t "$$BATS_JQ_IMAGE" tests/bats >/dev/null
+	$(RUN) BATS_JQ_IMAGE -- --recursive --timing tests/bats
 
 test-container: ## L2: Debian 13 systemd container tests (not part of ci)
 	echo "test-container: phase 007"

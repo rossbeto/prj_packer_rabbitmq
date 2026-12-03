@@ -1,0 +1,27 @@
+{
+  "Images": [
+    {
+      "ImageId": "ami-0aaaaaaaaaaaaaaa1",
+      "Name": "packer-hardened-rabbitmq-ami-4.0.5-20261204120000",
+      "State": "available",
+      "ImdsSupport": "v2.0",
+      "RootDeviceName": "/dev/xvda",
+      "BlockDeviceMappings": [
+        {"DeviceName": "/dev/xvda", "Ebs": {"SnapshotId": "snap-0aaaaaaaaaaaaaaa1", "Encrypted": true, "VolumeSize": 12, "VolumeType": "gp3", "DeleteOnTermination": true}}
+      ],
+      "Tags": [
+        {"Key": "Name", "Value": "packer-hardened-rabbitmq-ami-4.0.5-20261204120000"},
+        {"Key": "ImageName", "Value": "packer-hardened-rabbitmq-ami"},
+        {"Key": "Project", "Value": "prj_packer_rabbitmq"},
+        {"Key": "Owner", "Value": "platform-team"},
+        {"Key": "ManagedBy", "Value": "packer"},
+        {"Key": "GitCommit", "Value": "abc1234"},
+        {"Key": "BaseAmiId", "Value": "ami-0bbbbbbbbbbbbbbb2"},
+        {"Key": "BaseAmiName", "Value": "debian-13-amd64-20261110-2300"},
+        {"Key": "RabbitMQVersion", "Value": "4.0.5-6+deb13u2"},
+        {"Key": "ErlangVersion", "Value": "1:27.3.4.1+dfsg-1+deb13u3"},
+        {"Key": "BuildTimestamp", "Value": "20261204120000"}
+      ]
+    }
+  ]
+}

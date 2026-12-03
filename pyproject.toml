@@ -17,6 +17,7 @@ dev = [
   "ansible-core",
   "ansible-lint",
   "zizmor",
+  "python-hcl2>=8.2.0",
 ]
 
 [tool.uv]
