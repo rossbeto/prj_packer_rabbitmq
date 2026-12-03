@@ -190,10 +190,22 @@ variable "rabbitmq_version" {
   type        = string
   description = "Exact Debian version of rabbitmq-server to install and hold. Empty = discovery bake (take what trixie ships, unpinned)."
   default     = ""
+
+  # Spliced into the installer's command line inside single quotes: Debian version characters only.
+  validation {
+    condition     = can(regex("^[A-Za-z0-9.+:~-]*$", var.rabbitmq_version))
+    error_message = "The rabbitmq_version must be a Debian package version (letters, digits, . + : ~ -) or empty."
+  }
 }
 
 variable "erlang_version" {
   type        = string
   description = "Exact Debian version of erlang-base. Empty = let rabbitmq-server's dependency resolve it."
   default     = ""
+
+  # Spliced into the installer's command line inside single quotes: Debian version characters only.
+  validation {
+    condition     = can(regex("^[A-Za-z0-9.+:~-]*$", var.erlang_version))
+    error_message = "The erlang_version must be a Debian package version (letters, digits, . + : ~ -) or empty."
+  }
 }

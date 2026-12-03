@@ -1,0 +1,20 @@
+[Unit]
+Description=Prepare and mount the RabbitMQ data volume
+# Early, before the broker: the broker's Requires=/After= drop-in (10-data-volume.conf) depends
+# on this unit, so mnesia is never written to the root disk and then hidden by a later mount.
+DefaultDependencies=no
+After=local-fs.target
+Before=rabbitmq-server.service shutdown.target
+Conflicts=shutdown.target
+# (verify, U-V07) The reference also ordered After=systemd-udev-settle.service, which systemd
+# deprecates. The script waits for the device itself (RMQ_DATA_WAIT_SECONDS), so it is dropped
+# here; re-add it only if the L2/L3 boot shows the device appearing after this unit runs.
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=120
+ExecStart=/usr/local/sbin/rmq-data-volume.sh
+
+[Install]
+WantedBy=multi-user.target

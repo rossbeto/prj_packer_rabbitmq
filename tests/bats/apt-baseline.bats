@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
 # installers/apt-baseline/install with stubbed apt-get, debconf and cloud-init.
 
-load test_helper
-
 # Stub bodies are single-quoted on purpose: they expand when the stub runs, not here.
 # shellcheck disable=SC2016
+load test_helper
+
 
 setup() {
   init_stubs

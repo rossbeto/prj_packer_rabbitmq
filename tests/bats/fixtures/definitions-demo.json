@@ -1,0 +1,16 @@
+{
+  "users": [
+    {"name": "userA", "password_hash": "FAKE-HASH-userA", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": []},
+    {"name": "userB", "password_hash": "FAKE-HASH-userB", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": []}
+  ],
+  "vhosts": [{"name": "demo"}],
+  "permissions": [
+    {"user": "userA", "vhost": "demo", "configure": "^$", "write": "^orders\\.", "read": "^$"},
+    {"user": "userB", "vhost": "demo", "configure": "^$", "write": "^$", "read": "^orders\\."}
+  ],
+  "exchanges": [{"name": "orders.events", "vhost": "demo", "type": "topic", "durable": true}],
+  "queues": [{"name": "orders.audit", "vhost": "demo", "durable": true}],
+  "bindings": [
+    {"source": "orders.events", "vhost": "demo", "destination": "orders.audit", "destination_type": "queue", "routing_key": "#"}
+  ]
+}

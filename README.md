@@ -7,7 +7,7 @@ A node launched from the image comes up with:
 - its message topology (users, vhosts, permissions, exchanges, queues, bindings, policies) imported from a RabbitMQ **definitions document** in AWS Secrets Manager;
 - its broker data on a separate, encrypted EBS volume, which it formats once and then mounts.
 
-> **Status: in development (phase 003 of 011).** The design, the security controls and the verification ladder (static → unit → local systemd container → real AWS build) are documented as the phases land. Nothing in `make ci` talks to AWS.
+> **Status: in development (phase 004 of 011).** The design, the security controls and the verification ladder (static → unit → local systemd container → real AWS build) are documented as the phases land. Nothing in `make ci` talks to AWS.
 
 ## Quick start (local checks only)
 ```bash

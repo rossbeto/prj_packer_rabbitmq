@@ -1,0 +1,14 @@
+/var/log/rabbitmq/*.log {
+    daily
+    missingok
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    sharedscripts
+    postrotate
+        # Debian 13 is systemd-only: there is no init.d rotate-logs hook. The unit appends
+        # stdout/stderr to files here, so the broker must reopen them.
+        /usr/sbin/rabbitmqctl -q rotate_logs >/dev/null 2>&1 || true
+    endscript
+}

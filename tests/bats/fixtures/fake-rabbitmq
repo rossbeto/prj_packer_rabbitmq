@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Fake rabbitmqctl / rabbitmq-diagnostics with state in $FAKE_RMQ: users (one name per line);
+# exchanges and queues as "vhost<TAB>name" lines, vhost "*" = present in every vhost (amq.*).
+# Like the real CLI: list_* show ONE vhost (-p, default "/"), -q prints a "name" header, -s not. import_definitions queues the payload's names as "pending"; they land after
+# $FAKE_LAND_AFTER list_* calls (default 0 = at the next poll; "never" = never). Calls are logged
+# to $FAKE_RMQ/calls.
+set -euo pipefail
+S=${FAKE_RMQ:?}
+printf '%s %s\n' "$(basename "$0")" "$*" >>"$S/calls"
+args=() header=1 vhost=/
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    -s) header=0 ;;
+    -q) ;;
+    -p) vhost=$2; shift ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+
+if [ "$(basename "$0")" = rabbitmq-diagnostics ]; then
+  exit "${FAKE_RUNNING_RC:-0}"
+fi
+
+land_if_due() {
+  [ -f "$S/pending.json" ] || return 0
+  local polls
+  polls=$(($(cat "$S/polls" 2>/dev/null || echo 0) + 1))
+  echo "$polls" >"$S/polls"
+  [ "${FAKE_LAND_AFTER:-0}" = never ] && return 0
+  if [ "$polls" -gt "${FAKE_LAND_AFTER:-0}" ]; then
+    { cat "$S/users"; jq -r '(.users // [])[].name' "$S/pending.json"; } | awk '!seen[$0]++' >"$S/users.new"
+    mv "$S/users.new" "$S/users"
+    for k in exchanges queues; do
+      { cat "$S/$k"; jq -r --arg k "$k" '(.[$k] // [])[] | "\(.vhost // "/")\t\(.name)"' "$S/pending.json"; } \
+        | awk '!seen[$0]++' >"$S/$k.new"
+      mv "$S/$k.new" "$S/$k"
+    done
+    rm -f "$S/pending.json"
+  fi
+}
+
+case "${args[0]}" in
+  list_users)
+    land_if_due
+    jq -Rn '[inputs | select(length > 0) | {user: ., tags: []}]' <"$S/users"
+    ;;
+  list_exchanges | list_queues)
+    land_if_due
+    [ "$header" = 1 ] && echo name
+    kind=${args[0]#list_}
+    awk -F '\t' -v vh="$vhost" '$1 == vh || $1 == "*" {print $2}' "$S/$kind"
+    ;;
+  import_definitions)
+    cp "${args[1]}" "$S/imported.json"
+    : >"$S/imported.json.mode" && chmod "$(stat -c %a "${args[1]}")" "$S/imported.json.mode"
+    cp "${args[1]}" "$S/pending.json"
+    echo "Successfully started definition import. This process is asynchronous."
+    ;;
+  delete_user)
+    grep -vx -- "${args[1]}" "$S/users" >"$S/users.new" || true
+    mv "$S/users.new" "$S/users"
+    ;;
+  *) echo "fake-rabbitmq: unexpected ${args[*]}" >&2; exit 64 ;;
+esac

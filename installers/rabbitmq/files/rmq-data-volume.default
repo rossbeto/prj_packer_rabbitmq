@@ -1,0 +1,11 @@
+# /etc/default/rmq-data-volume: read by /usr/local/sbin/rmq-data-volume.sh at every boot.
+# Device the launch template attaches the data volume at (amazon-ec2-utils links it on Nitro).
+RMQ_DATA_DEVICE=/dev/sdf
+# Filesystem label: after the first boot the volume is found by this label, not by device name.
+RMQ_DATA_LABEL=rabbitmq-data
+RMQ_DATA_MOUNTPOINT=/var/lib/rabbitmq
+# How long to wait for a late-attached volume (aws_volume_attachment attaches after boot).
+RMQ_DATA_WAIT_SECONDS=30
+# false: no volume -> the broker runs on the root disk (warning). true: no volume -> the unit
+# fails and the broker does not start (production: running on root is worse than not running).
+RMQ_DATA_VOLUME_REQUIRED=false

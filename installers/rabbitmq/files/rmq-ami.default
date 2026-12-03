@@ -1,0 +1,8 @@
+# /etc/default/rmq-ami: read by /usr/local/sbin/rmq-definitions-bootstrap.sh.
+# Instance tag naming the Secrets Manager secret that holds the definitions document.
+RMQ_SECRET_TAG=RabbitMQDefinitionsSecret
+# Local payload (tests and break-glass only; --source=file or auto).
+RMQ_DEFINITIONS_FILE=/etc/rmq-ami/definitions.json
+# Seconds to wait for the broker, and for the asynchronous import to land.
+RMQ_BROKER_WAIT_SECONDS=90
+RMQ_IMPORT_TIMEOUT=120

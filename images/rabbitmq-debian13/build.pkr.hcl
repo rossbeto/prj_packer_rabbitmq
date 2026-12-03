@@ -75,8 +75,28 @@ build {
   # (https://github.com/hashicorp/packer-plugin-ansible/issues/18).
   provisioner "shell" {
     inline_shebang = "/bin/bash -eux"
+    inline         = ["sudo rm -rf /home/${var.ssh_username}/.ansible"]
+  }
+
+  # ── 3. RabbitMQ layer (after the hardening, so it is proven on the hardened OS) ──
+  provisioner "shell" {
+    inline_shebang = "/bin/bash -eux"
+    inline         = ["mkdir -p ${local.remote_installers_dir}/rabbitmq"]
+  }
+
+  provisioner "file" {
+    source      = "${path.root}/../../installers/rabbitmq/"
+    destination = "${local.remote_installers_dir}/rabbitmq"
+  }
+
+  provisioner "shell" {
+    inline_shebang = "/bin/bash -eux"
+    # sudo resets the environment: pass the pins explicitly through env.
     inline = [
-      "sudo rm -rf /home/${var.ssh_username}/.ansible",
+      "cd ${local.remote_installers_dir}/rabbitmq",
+      "chmod +x ./install ./files/*.sh",
+      "sudo env RABBITMQ_VERSION='${var.rabbitmq_version}' ERLANG_VERSION='${var.erlang_version}' ./install",
+      "cd /",
       "sudo rm -rf ${local.remote_installers_dir}",
     ]
   }

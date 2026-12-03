@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# RabbitMQ layer of the bake (runs as root on the builder, after the OS hardening).
+#
+# Inputs (Packer environment_vars):
+#   RABBITMQ_VERSION  exact Debian version of rabbitmq-server; empty = discovery bake (unpinned)
+#   ERLANG_VERSION    exact Debian version of erlang-base; empty = whatever rabbitmq pulls in
+#
+# Installs the pinned packages and holds them, the configuration, the two first-boot units and
+# the broker's systemd drop-ins; leaves the broker ENABLED but NOT running, and no broker state
+# (cookie, mnesia, logs) in the image. Adapted from the reference RabbitMQ image.
+#
+# Test seams (bats): APT_GET, APT_CACHE, APT_MARK, DPKG_QUERY, SYSTEMCTL, RMQ_ROOT (target root
+# prefix), SYSTEMD_RUN_DIR.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+APT_GET=${APT_GET:-apt-get}
+APT_CACHE=${APT_CACHE:-apt-cache}
+APT_MARK=${APT_MARK:-apt-mark}
+DPKG_QUERY=${DPKG_QUERY:-dpkg-query}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+R=${RMQ_ROOT:-}
+SYSTEMD_RUN_DIR=${SYSTEMD_RUN_DIR:-/run/systemd/system}
+RABBITMQ_VERSION=${RABBITMQ_VERSION:-}
+ERLANG_VERSION=${ERLANG_VERSION:-}
+export DEBIAN_FRONTEND=noninteractive
+
+put() { # put <mode> <source file under files/> <destination>
+  mkdir -p "$(dirname "$R$3")"
+  install -m "$1" "$HERE/files/$2" "$R$3"
+}
+
+# ── Packages ─────────────────────────────────────────────────────────────────
+"$APT_GET" update -qq
+# Kept in the build log: when a pin has left the archive (U-V04), this shows the candidate to
+# re-pin to. Captured, not piped (L-01).
+policy=$("$APT_CACHE" policy rabbitmq-server erlang-base 2>&1 || true)
+echo "=== available versions ==="
+printf '%s\n' "$policy"
+
+# rabbitmq-server Depends on the erlang-* set it needs; listing them by hand is redundant.
+# locales-all: Erlang warns without a usable locale.
+pkgs=(locales-all jq)
+if [ -n "$RABBITMQ_VERSION" ]; then
+  pkgs+=("rabbitmq-server=$RABBITMQ_VERSION")
+else
+  echo "WARNING: RABBITMQ_VERSION is empty: discovery bake, rabbitmq-server is NOT pinned"
+  pkgs+=(rabbitmq-server)
+fi
+if [ -n "$ERLANG_VERSION" ]; then
+  pkgs+=("erlang-base=$ERLANG_VERSION")
+fi
+
+# The package's postinst STARTS the broker (invoke-rc.d ... start). Stop that at the source
+# with the standard Debian policy hook (exit 101 = action forbidden), so no broker runs, writes
+# mnesia or a cookie during the bake. Removed again however the install ends.
+# An existing hook (container images ship one) is saved and restored exactly as it was.
+hook="$R/usr/sbin/policy-rc.d"
+saved="$R/usr/sbin/policy-rc.d.rmq-saved"
+mkdir -p "$R/usr/sbin"
+if [ -e "$hook" ]; then
+  mv "$hook" "$saved"
+fi
+restore_hook() {
+  rm -f "$hook"
+  if [ -e "$saved" ]; then mv "$saved" "$hook"; fi
+}
+trap restore_hook EXIT
+printf '#!/bin/sh\n# temporary, installers/rabbitmq\nexit 101\n' >"$hook"
+chmod 0755 "$hook"
+
+"$APT_GET" install -y --no-install-recommends "${pkgs[@]}"
+"$APT_MARK" hold rabbitmq-server erlang-base
+
+# What actually landed: read by the smoke test, stamped into the AMI tags by Packer.
+mkdir -p "$R/etc/rmq-ami"
+# shellcheck disable=SC2016 # dpkg-query's own format string
+"$DPKG_QUERY" -W -f='${Package} ${Version}\n' rabbitmq-server erlang-base >"$R/etc/rmq-ami/versions"
+chmod 0644 "$R/etc/rmq-ami/versions"
+echo "=== installed ==="
+cat "$R/etc/rmq-ami/versions"
+
+# ── Configuration ────────────────────────────────────────────────────────────
+put 0644 rabbitmq.conf /etc/rabbitmq/rabbitmq.conf
+put 0644 enabled_plugins /etc/rabbitmq/enabled_plugins
+put 0644 logrotate-rabbitmq-server /etc/logrotate.d/rabbitmq-server
+# RabbitMQ refuses to start when both the classic and the modern config exist.
+rm -f "$R/etc/rabbitmq/rabbitmq.config"
+
+# ── Data volume (D-30, D-31) ─────────────────────────────────────────────────
+put 0755 rmq-data-volume.sh /usr/local/sbin/rmq-data-volume.sh
+put 0644 rmq-data-volume.service /etc/systemd/system/rmq-data-volume.service
+put 0644 rmq-data-volume.default /etc/default/rmq-data-volume
+put 0644 rabbitmq-server-datavol.conf /etc/systemd/system/rabbitmq-server.service.d/10-data-volume.conf
+
+# ── Broker sandbox (D-21) ────────────────────────────────────────────────────
+put 0644 rabbitmq-server-hardening.conf /etc/systemd/system/rabbitmq-server.service.d/20-hardening.conf
+
+# ── Definitions bootstrap (D-41 ... D-44) ────────────────────────────────────
+put 0755 rmq-definitions-bootstrap.sh /usr/local/sbin/rmq-definitions-bootstrap.sh
+put 0644 rmq-definitions-bootstrap.service /etc/systemd/system/rmq-definitions-bootstrap.service
+put 0644 rmq-ami.default /etc/default/rmq-ami
+
+# The bootstrap needs jq (installed above) and the AWS CLI (OS layer).
+if ! command -v aws >/dev/null 2>&1 && [ ! -x "$R/usr/local/bin/aws" ]; then
+  echo "WARNING: the AWS CLI is missing: --source=secret will fail at boot" >&2
+fi
+
+# ── Units: enabled, not started ──────────────────────────────────────────────
+# daemon-reload needs a running systemd (not there in a plain container or a chroot); enable
+# works either way, it only creates the symlinks.
+if [ -d "$SYSTEMD_RUN_DIR" ]; then
+  "$SYSTEMCTL" daemon-reload
+fi
+"$SYSTEMCTL" enable rmq-data-volume.service rmq-definitions-bootstrap.service rabbitmq-server.service
+# Belt and braces: policy-rc.d kept it from starting; stop it anyway if something else did.
+"$SYSTEMCTL" stop rabbitmq-server.service 2>/dev/null || true
+
+# ── Leave no broker state in the image (D-22) ────────────────────────────────
+# The Erlang cookie is a shared secret: every node from this image would share it. The Debian
+# postinst generated one; Erlang creates a fresh one per node on first start.
+rm -f "$R/var/lib/rabbitmq/.erlang.cookie"
+rm -rf "$R/var/lib/rabbitmq/mnesia"
+rm -f "$R/var/lib/rabbitmq/.rmq-bootstrap-done"
+find "$R/var/log/rabbitmq" -mindepth 1 -delete 2>/dev/null || true
+"$APT_GET" clean
+rm -rf "$R/var/lib/apt/lists/"*
+
+printf 'rabbitmq-layer %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$R/etc/rmq-ami/build-info"
+chmod 0644 "$R/etc/rmq-ami/build-info"
+echo "=== rabbitmq layer installed (enabled, not running) ==="

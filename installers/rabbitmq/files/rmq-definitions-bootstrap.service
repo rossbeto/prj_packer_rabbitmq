@@ -1,0 +1,28 @@
+[Unit]
+Description=Apply the RabbitMQ definitions document (users, vhosts, permissions, topology)
+# Source: Secrets Manager, the secret named by the instance tag RabbitMQDefinitionsSecret
+# (/etc/default/rmq-ami). Runs once: the marker below stops it after a successful import;
+# re-apply with `rmq-definitions-bootstrap.sh --force --source=secret` (SSM document).
+#
+# Deliberately NO ordering against cloud-init, neither After=cloud-final.service nor a wait in
+# ExecStartPre. Both were tried in the reference project and both broke the boot:
+#   1. After=cloud-final.service: cloud-final is After=multi-user.target and this unit is
+#      WantedBy=multi-user.target -> ordering cycle; systemd DELETES this job to break it, at
+#      boot only (a later manual start works, which hides the fault).
+#   2. ExecStartPre waiting for cloud-init: a oneshot WantedBy=multi-user.target is ordered
+#      before it, so cloud-final can never start -> a deadlock systemd cannot detect.
+# Nothing cloud-init does gates the secret, so no wait is needed.
+After=rabbitmq-server.service network-online.target
+Wants=network-online.target
+Requires=rabbitmq-server.service
+ConditionPathExists=!/var/lib/rabbitmq/.rmq-bootstrap-done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Broker wait (90 s) + AWS calls (bounded by CLI timeouts) + import wait (120 s), with margin.
+TimeoutStartSec=300
+ExecStart=/usr/local/sbin/rmq-definitions-bootstrap.sh
+
+[Install]
+WantedBy=multi-user.target
