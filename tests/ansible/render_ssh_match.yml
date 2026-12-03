@@ -1,0 +1,14 @@
+---
+# Renders the sshd Match configuration from the same vars files the bake uses, on localhost,
+# and prints it as JSON for tests/policy/test_ansible_policy.py. No become, no changes.
+- name: Render ssh_server_match_address
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../../ansible/vars/common.yml
+    - ../../ansible/vars/ssh_hardening.yml
+  tasks:
+    - name: Print the rendered Match configuration
+      ansible.builtin.debug:
+        msg: "RENDERED={{ ssh_server_match_address | to_json }}"

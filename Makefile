@@ -10,7 +10,7 @@ GUARD := scripts/check-release-vars.sh
 DEV_VARS := -var-file=common.pkrvars.hcl -var-file=dev.pkrvars.hcl
 RELEASE_VARS := -var-file=common.pkrvars.hcl -var-file=release.pkrvars.hcl
 
-.PHONY: help setup fmt lint lint-py lint-shell lint-packer lint-ansible lint-actions validate bake-dev bake-release test test-py test-bats test-container forbidden-terms gitleaks ci clean
+.PHONY: help setup galaxy fmt lint lint-py lint-shell lint-packer lint-ansible lint-actions validate bake-dev bake-release test test-py test-bats test-container forbidden-terms gitleaks ci clean
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -34,12 +34,21 @@ lint-py:
 lint-shell: ## shellcheck every shell script (default severity, follows sources)
 	mapfile -d '' scripts < <(tools/shell-scripts.sh); \
 	$(UV) run shellcheck -x "$${scripts[@]}"
+	$(UV) run shellcheck tests/bats/*.bats tests/bats/test_helper.bash  # as the pre-commit hook does
 
 lint-packer:
 	if [ -d $(IMAGE_DIR) ]; then packer fmt -check -diff $(IMAGE_DIR); else echo "packer fmt: phase 002"; fi
 
-lint-ansible:
-	if [ -f ansible/playbook.yml ]; then $(UV) run ansible-lint ansible/; else echo "ansible-lint: phase 003"; fi
+galaxy: ## Install the pinned Ansible collections into ansible/.collections (network, once)
+	$(UV) run ansible-galaxy collection install -r ansible/requirements.yml -p ansible/.collections >/dev/null
+	echo "galaxy: collections as pinned in ansible/requirements.yml"
+
+# ansible-core on Python >= 3.13 warns about DSA support in cryptography; not ours to fix.
+ANSIBLE_ENV := ANSIBLE_CONFIG=ansible/ansible.cfg PYTHONWARNINGS="ignore:DSA is deprecated"
+
+lint-ansible: galaxy ## ansible-lint (production profile) + playbook syntax check
+	$(ANSIBLE_ENV) $(UV) run ansible-lint -q ansible/
+	$(ANSIBLE_ENV) $(UV) run ansible-playbook --syntax-check -i localhost, ansible/playbook.yml
 
 lint-actions:
 	if compgen -G '.github/workflows/*.yml' >/dev/null; then \
@@ -79,7 +88,7 @@ bake-release: ## (human, L3) Bake a release AMI from a clean, committed HEAD
 
 test: test-py test-bats ## Unit + policy tests (L1)
 
-test-py:
+test-py: galaxy
 	$(UV) run pytest -q
 
 test-bats: ## bats unit tests, in the pinned bats image plus jq (built locally once)

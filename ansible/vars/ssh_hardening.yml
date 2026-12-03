@@ -1,0 +1,27 @@
+---
+# Overrides for devsec.hardening.ssh_hardening 10.4.0 (key names checked against the role's
+# defaults/main.yml and templates/opensshd.conf.j2).
+
+ssh_client_password_login: false
+ssh_server_password_login: false
+ssh_use_pam: true
+sftp_enabled: true
+ssh_max_auth_retries: 6
+
+# Upstream drops the Include of sshd_config.d; keep drop-in support (for example for cloud-init).
+sshd_custom_options:
+  - "Include /etc/ssh/sshd_config.d/*.conf"
+
+# Rendered by the role as:
+#   Match Address <allowed,...>
+#       AllowGroups ssh-users
+#   Match Address *,!<allowed>,...
+#       DenyUsers *
+# Empty ssh_allowed_cidrs renders no Match blocks at all. tests/ansible/ checks the rendering.
+ssh_match_cidrs: "{{ ssh_allowed_cidrs + ssh_build_cidrs }}"
+ssh_server_match_address: >-
+  {{ [] if (ssh_allowed_cidrs | length == 0) else [
+       {'address': ssh_match_cidrs | join(','), 'rules': ['AllowGroups ' ~ ssh_group]},
+       {'address': (['*'] + (ssh_match_cidrs | map('regex_replace', '^', '!') | list)) | join(','),
+        'rules': ['DenyUsers *']}
+     ] }}

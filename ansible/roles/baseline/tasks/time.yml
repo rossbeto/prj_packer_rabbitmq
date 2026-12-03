@@ -1,0 +1,9 @@
+---
+- name: Set the timezone to UTC
+  community.general.timezone:
+    name: Etc/UTC
+
+- name: Generate the en_US.UTF-8 locale
+  community.general.locale_gen:
+    name: en_US.UTF-8
+    state: present

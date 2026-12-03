@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# First provisioner of the bake: make apt usable non-interactively and install what the later
+# steps need before Ansible runs (python3-apt for Ansible's apt module, gnupg for signature checks).
+# Runs as root on the builder. The official Debian 13 AMI's DEB822 sources are kept as they are.
+#
+# Test seams (bats): APT_GET, DEBCONF_SET_SELECTIONS, CLOUD_INIT, APT_CONF_DIR.
+set -euo pipefail
+
+APT_GET=${APT_GET:-apt-get}
+DEBCONF_SET_SELECTIONS=${DEBCONF_SET_SELECTIONS:-debconf-set-selections}
+CLOUD_INIT=${CLOUD_INIT:-cloud-init}
+APT_CONF_DIR=${APT_CONF_DIR:-/etc/apt/apt.conf.d}
+export DEBIAN_FRONTEND=noninteractive
+
+# cloud-init may still be configuring the builder (and running apt) when Packer connects.
+# Exit 2 is "done, with recoverable errors" (for example deprecation warnings): not fatal.
+if command -v "$CLOUD_INIT" >/dev/null 2>&1; then
+  rc=0
+  "$CLOUD_INIT" status --wait >/dev/null || rc=$?
+  case $rc in
+    0 | 2) echo "apt-baseline: cloud-init finished (status $rc)" ;;
+    *)
+      echo "apt-baseline: cloud-init failed (status $rc):" >&2
+      "$CLOUD_INIT" status --long >&2 || true
+      exit 3
+      ;;
+  esac
+fi
+
+echo 'debconf debconf/frontend select Noninteractive' | "$DEBCONF_SET_SELECTIONS"
+
+# Wait for a held dpkg lock (boot-time apt jobs) instead of failing the bake.
+mkdir -p "$APT_CONF_DIR"
+printf 'DPkg::Lock::Timeout "300";\n' >"$APT_CONF_DIR/99lock-timeout"
+
+"$APT_GET" update
+"$APT_GET" install -y --no-install-recommends ca-certificates curl gnupg python3-apt
+echo "apt-baseline: done"

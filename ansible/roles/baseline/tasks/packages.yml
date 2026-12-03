@@ -1,0 +1,49 @@
+---
+# D-17: a small operator toolset, no compilers or network-debug tools (less attack surface).
+# Names checked against trixie on 2026-12-04 (dnsutils is now bind9-dnsutils).
+- name: Install the baseline packages
+  ansible.builtin.apt:
+    name:
+      - amazon-ec2-utils   # /dev/sdX symlinks for NVMe EBS volumes (data-volume unit, phase 004)
+      - bash-completion
+      - bind9-dnsutils
+      - ca-certificates
+      - curl
+      - gnupg
+      - htop
+      - jq
+      - locales
+      - python3-apt
+      - unzip
+      - vim-tiny
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Immutable image: patching is a rebake, so nothing upgrades itself on a running node (and held
+# RabbitMQ packages would fight it). Option for long-lived nodes: keep unattended-upgrades with
+# security-only origins (docs/operations.md).
+- name: Remove packages the image does not need
+  ansible.builtin.apt:
+    name:
+      - at
+      - bsd-mailx
+      - exim4
+      - exim4-base
+      - exim4-config
+      - exim4-daemon-light
+      - mpt-status
+      - unattended-upgrades
+    state: absent
+    purge: true
+
+- name: Mask the apt-daily services and timers (they take the apt lock at boot)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    masked: true
+  loop:
+    - apt-daily.service
+    - apt-daily.timer
+    - apt-daily-upgrade.service
+    - apt-daily-upgrade.timer

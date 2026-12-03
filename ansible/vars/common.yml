@@ -1,0 +1,24 @@
+---
+# Defaults for variables Packer may override (--extra-vars wins over vars_files).
+
+# The login user of the base image; added to ssh_group.
+build_user: admin
+ssh_group: ssh-users
+
+# Networks whose users in ssh_group may log in over SSH. Everything else is denied by sshd
+# (vars/ssh_hardening.yml). RFC 1918 by default: the default VPC is 172.31.0.0/16, so 10/8
+# alone would lock it out. [] disables the Match rules (rely on the security group only).
+ssh_allowed_cidrs:
+  - 10.0.0.0/8
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+# Extra source ranges allowed during the bake only (D-12 fallback 1). Non-empty values are
+# removed again by the final cleanup (phase 006), which asserts they are gone.
+ssh_build_cidrs: []
+
+# Upgrade every package to the current archive state during the bake (immutable image:
+# patching = rebake). Set false only to reproduce an older bake exactly.
+os_update: true
+
+# Optional CloudWatch agent (D-19). Off: this image ships no monitoring agent by default.
+install_cloudwatch_agent: false

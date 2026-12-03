@@ -1,0 +1,21 @@
+---
+# Exact pins: `make galaxy` installs these into ansible/.collections (gitignored).
+# devsec.hardening 10.4.0 is the version the reference base image runs in production on
+# Debian 13; 11.0.0 exists (re-evaluate deliberately, it is a major bump). The others are
+# devsec's dependencies (direct and transitive), pinned so Galaxy cannot resolve them differently.
+collections:
+  - name: devsec.hardening
+    version: "10.4.0"
+  - name: ansible.posix
+    version: "2.2.2"
+  - name: community.general
+    version: "14.1.0"
+  - name: community.crypto
+    version: "3.6.0"
+  - name: community.mysql
+    version: "5.0.2"
+  # Transitive (community.mysql, community.general); pinned so the resolved set never drifts.
+  - name: ansible.mysql
+    version: "5.2.1"
+  - name: community.library_inventory_filtering_v1
+    version: "1.1.5"

@@ -1,0 +1,45 @@
+---
+- name: Refuse an unpinned CloudWatch agent key (fail closed)
+  ansible.builtin.assert:
+    that:
+      - aws_tools_cloudwatch_agent_key_fingerprint | regex_replace(' ', '') | length == 40
+    fail_msg: >-
+      install_cloudwatch_agent is true but aws_tools_cloudwatch_agent_key_fingerprint is not pinned.
+      Copy it from the AWS docs (see roles/aws_tools/defaults/main.yml) before enabling the agent.
+
+- name: Create a private working directory for the CloudWatch agent
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: .cwagent
+  register: aws_tools_cwagent_tmp
+
+- name: CloudWatch agent download, verify, install
+  block:
+    - name: Download the CloudWatch agent package, its signature and the signing key
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        dest: "{{ aws_tools_cwagent_tmp.path }}/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - { url: "{{ aws_tools_cloudwatch_agent_url }}", dest: amazon-cloudwatch-agent.deb }
+        - { url: "{{ aws_tools_cloudwatch_agent_url }}.sig", dest: amazon-cloudwatch-agent.deb.sig }
+        - { url: "{{ aws_tools_cloudwatch_agent_key_url }}", dest: amazon-cloudwatch-agent.gpg }
+
+    - name: Verify the package's signature against the pinned key fingerprint
+      ansible.builtin.script:
+        cmd: >-
+          {{ aws_tools_verify_signature_script }}
+          {{ aws_tools_cwagent_tmp.path }}/amazon-cloudwatch-agent.deb {{ aws_tools_cwagent_tmp.path }}/amazon-cloudwatch-agent.deb.sig
+          {{ aws_tools_cwagent_tmp.path }}/amazon-cloudwatch-agent.gpg '{{ aws_tools_cloudwatch_agent_key_fingerprint }}'
+      changed_when: false
+
+    - name: Install the CloudWatch agent (configured per environment at boot, not here)
+      ansible.builtin.apt:
+        deb: "{{ aws_tools_cwagent_tmp.path }}/amazon-cloudwatch-agent.deb"
+        install_recommends: false
+
+  always:
+    - name: Remove the CloudWatch agent working directory
+      ansible.builtin.file:
+        path: "{{ aws_tools_cwagent_tmp.path }}"
+        state: absent

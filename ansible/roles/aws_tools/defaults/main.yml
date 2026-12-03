@@ -1,0 +1,17 @@
+---
+# AWS CLI v2 (official bundle, signature-verified). Key + fingerprint from
+# https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html (checked
+# 2026-12-04; the key expires 2027-07-01: rotate files/awscli.asc and this pin together).
+aws_tools_aws_cli_url: "https://awscli.amazonaws.com/awscli-exe-linux-{{ ansible_facts['architecture'] }}.zip"
+aws_tools_aws_cli_key_fingerprint: "FB5D B77F D5C1 18B8 0511 ADA8 A631 0ACC 4672 475C"
+
+# Optional CloudWatch agent (install_cloudwatch_agent in vars/common.yml, off by default).
+# Official bucket, signature-verified like the CLI. FAIL CLOSED: the fingerprint is not pinned
+# yet, so enabling the agent stops the play until someone copies key + fingerprint from
+# https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/verify-CloudWatch-Agent-Package-Signature.html
+aws_tools_cloudwatch_agent_url: "https://amazoncloudwatch-agent.s3.amazonaws.com/debian/amd64/latest/amazon-cloudwatch-agent.deb"
+aws_tools_cloudwatch_agent_key_url: "https://amazoncloudwatch-agent.s3.amazonaws.com/assets/amazon-cloudwatch-agent.gpg"
+aws_tools_cloudwatch_agent_key_fingerprint: ""
+
+# One implementation of the signature check for the installers and this role.
+aws_tools_verify_signature_script: "{{ role_path }}/../../../installers/lib/verify-signature.sh"

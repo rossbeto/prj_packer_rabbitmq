@@ -1,0 +1,11 @@
+---
+# Replaces the file of the same name that the Debian cloud image ships, with the same settings
+# plus the SSH login group, so a user created by cloud-init at first boot can log in.
+# (verify) If the shipped file has gained other settings, merge them here.
+- name: Configure the cloud-init default user
+  ansible.builtin.copy:
+    src: 01_debian_cloud.cfg
+    dest: /etc/cloud/cloud.cfg.d/01_debian_cloud.cfg
+    owner: root
+    group: root
+    mode: "0644"

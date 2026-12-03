@@ -1,0 +1,55 @@
+---
+# The reference base image unpacked the bundle straight from the URL; here it is downloaded,
+# verified against the pinned AWS CLI key, and only then installed (D-18).
+- name: Create a private working directory for the AWS CLI bundle
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: .awscli
+  register: aws_tools_awscli_tmp
+
+- name: AWS CLI download, verify, install
+  block:
+    - name: Download the AWS CLI bundle and its signature
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        dest: "{{ aws_tools_awscli_tmp.path }}/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - { url: "{{ aws_tools_aws_cli_url }}", dest: awscliv2.zip }
+        - { url: "{{ aws_tools_aws_cli_url }}.sig", dest: awscliv2.zip.sig }
+
+    - name: Copy the AWS CLI signing key
+      ansible.builtin.copy:
+        src: awscli.asc
+        dest: "{{ aws_tools_awscli_tmp.path }}/awscli.asc"
+        mode: "0600"
+
+    - name: Verify the bundle's signature against the pinned key fingerprint
+      ansible.builtin.script:
+        cmd: >-
+          {{ aws_tools_verify_signature_script }}
+          {{ aws_tools_awscli_tmp.path }}/awscliv2.zip {{ aws_tools_awscli_tmp.path }}/awscliv2.zip.sig
+          {{ aws_tools_awscli_tmp.path }}/awscli.asc '{{ aws_tools_aws_cli_key_fingerprint }}'
+      changed_when: false
+
+    - name: Unpack the verified bundle
+      ansible.builtin.unarchive:
+        src: "{{ aws_tools_awscli_tmp.path }}/awscliv2.zip"
+        dest: "{{ aws_tools_awscli_tmp.path }}"
+        remote_src: true
+
+    - name: Install the AWS CLI
+      ansible.builtin.command:
+        cmd: "{{ aws_tools_awscli_tmp.path }}/aws/install --update"
+        creates: /usr/local/bin/aws
+
+  always:
+    - name: Remove the AWS CLI working directory
+      ansible.builtin.file:
+        path: "{{ aws_tools_awscli_tmp.path }}"
+        state: absent
+
+- name: Check that the AWS CLI runs
+  ansible.builtin.command:
+    cmd: /usr/local/bin/aws --version
+  changed_when: false

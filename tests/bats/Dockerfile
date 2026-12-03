@@ -3,4 +3,4 @@
 # The base is digest-pinned; the apk packages come from that Alpine release's repository.
 ARG BATS_IMAGE
 FROM ${BATS_IMAGE}
-RUN apk add --no-cache jq
+RUN apk add --no-cache jq gnupg

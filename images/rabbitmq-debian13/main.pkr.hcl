@@ -8,10 +8,34 @@ packer {
       version = "= 1.8.3"
       source  = "github.com/hashicorp/amazon"
     }
+    ansible = {
+      # Exact pin, like amazon. 1.1.6 is the latest release (checked 2026-12-04).
+      version = "= 1.1.6"
+      source  = "github.com/hashicorp/ansible"
+    }
   }
 }
 
 locals {
+  # Shell installers run before Ansible (pattern from the reference base image): each directory
+  # under installers/ is uploaded, its ./install runs as root, then it is removed. installers/lib
+  # (shared helpers) is uploaded once, next to them. Not /tmp itself: that is cleaned on reboot.
+  remote_installers_dir = "/tmp/installers"
+  pre_ansible_installers = {
+    "apt-baseline" = { install_options = "" }
+    "ssm-agent"    = { install_options = "--region ${var.region}" }
+  }
+
+  # Variables for the Ansible layer, as ONE JSON --extra-vars document: lists stay lists and no
+  # shell quoting is involved (Packer passes extra_arguments as argv, not through a shell).
+  ansible_vars = {
+    build_user               = var.ssh_username
+    ssh_allowed_cidrs        = var.ssh_allowed_cidrs
+    ssh_build_cidrs          = var.ssh_build_cidrs
+    os_update                = var.os_update
+    install_cloudwatch_agent = var.install_cloudwatch_agent
+  }
+
   # 20261204T120000Z -> 20261204120000. UTC, sortable, unique per bake.
   timestamp = formatdate("YYYYMMDDhhmmss", timestamp())
 

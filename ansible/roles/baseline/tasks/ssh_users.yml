@@ -1,0 +1,13 @@
+---
+# Only members of this group may log in over SSH, and only from ssh_allowed_cidrs
+# (vars/ssh_hardening.yml). A user outside it gets a bare "Permission denied".
+- name: Ensure the SSH login group exists
+  ansible.builtin.group:
+    name: "{{ ssh_group }}"
+    state: present
+
+- name: Add the image's default user to the SSH login group
+  ansible.builtin.user:
+    name: "{{ build_user }}"
+    groups: "{{ ssh_group }}"
+    append: true

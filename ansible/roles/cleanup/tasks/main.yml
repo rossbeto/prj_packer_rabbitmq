@@ -1,0 +1,6 @@
+---
+- name: Remove packages that are no longer required and clean the package cache
+  ansible.builtin.apt:
+    autoremove: true
+    autoclean: true
+    clean: true

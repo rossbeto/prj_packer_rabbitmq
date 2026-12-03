@@ -18,6 +18,7 @@ dev = [
   "ansible-lint",
   "zizmor",
   "python-hcl2>=8.2.0",
+  "types-pyyaml>=6.0.12.20261122",
 ]
 
 [tool.uv]

@@ -132,3 +132,40 @@ def test_release_varfile_does_not_hardcode_a_commit() -> None:
     """The commit comes from `-var git_commit=$(git rev-parse HEAD)`, never from a file."""
     for varfile in IMAGE_DIR.glob("*.pkrvars.hcl"):
         assert "git_commit" not in load(varfile), varfile.name
+
+
+@pytest.fixture(scope="module")
+def build() -> dict[str, Any]:
+    body: dict[str, Any] = load(IMAGE_DIR / "build.pkr.hcl")["build"][0]
+    return body
+
+
+def provisioners(build: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    return [body for block in build["provisioner"] for label, body in block.items() if unquote(label) == kind]
+
+
+def test_ansible_plugin_is_pinned_exactly(main: dict[str, Any]) -> None:
+    ((required,),) = (block["required_plugins"] for block in main["packer"])
+    assert re.fullmatch(r"= \d+\.\d+\.\d+", unquote(required["ansible"]["version"]))
+
+
+def test_ansible_reaches_the_builder_through_packers_connection(build: dict[str, Any]) -> None:
+    """D-12: the Match rules deny new connections from the builder's address; the proxy reuses one."""
+    (ansible,) = provisioners(build, "ansible")
+    assert ansible["use_proxy"] is True
+    assert "jsonencode(local.ansible_vars)" in str(ansible["extra_arguments"])
+
+
+def test_every_pre_ansible_installer_exists_and_is_executable(main: dict[str, Any]) -> None:
+    (local_block,) = (b for b in main["locals"] if "pre_ansible_installers" in b)
+    for name in local_block["pre_ansible_installers"]:
+        install = ROOT / "installers" / unquote(name) / "install"
+        assert install.is_file(), install
+        assert install.stat().st_mode & 0o111, f"{install} is not executable"
+
+
+def test_installers_run_apt_baseline_first(main: dict[str, Any]) -> None:
+    """dynamic blocks iterate a map in LEXICAL key order, not source order: apt-baseline (gnupg,
+    python3-apt) must sort first. Renaming an installer can silently reorder the bake."""
+    (local_block,) = (b for b in main["locals"] if "pre_ansible_installers" in b)
+    assert min(unquote(k) for k in local_block["pre_ansible_installers"]) == "apt-baseline"

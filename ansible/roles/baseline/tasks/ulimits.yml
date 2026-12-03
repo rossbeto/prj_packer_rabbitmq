@@ -1,0 +1,22 @@
+---
+# A broker holds one descriptor per connection and per open queue segment.
+- name: Raise the open-files limit for login sessions
+  community.general.pam_limits:
+    domain: "{{ item }}"
+    limit_type: "-"
+    limit_item: nofile
+    value: 1048576
+  loop:
+    - "*"
+    - root
+
+- name: Raise the default open-files limit for systemd services and user managers
+  ansible.builtin.copy:
+    src: filelimit.conf
+    dest: "/etc/systemd/{{ item }}.conf.d/filelimit.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - system
+    - user

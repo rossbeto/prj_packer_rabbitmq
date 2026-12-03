@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# The Packer ansible provisioner's `command`: run the uv-pinned ansible-playbook (pyproject.toml),
+# whatever ansible happens to be installed on the host.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+exec uv run --project "$ROOT" --frozen ansible-playbook "$@"

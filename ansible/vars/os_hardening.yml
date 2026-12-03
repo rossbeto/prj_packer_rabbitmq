@@ -1,0 +1,16 @@
+---
+# Overrides for devsec.hardening.os_hardening 10.4.0. Everything else stays at upstream defaults.
+
+# No password ageing: there are no password logins (key-only SSH, SSM sessions), and expiring
+# the passwordless default user's password would only break sudo-less tooling.
+os_auth_pw_max_age: 99999
+
+# /dev's fstab source must match the live mount, which Debian's initramfs spells "udev"; with
+# the upstream default (devtmpfs) `mount -a` mounts /dev a second time. The smoke test checks it.
+os_mnt_dev_src: udev
+
+# vfat stays loadable: upstream blocks it with the unused filesystems, but UEFI boot needs it
+# for the EFI system partition (CIS makes the same exception). (verify, U-V05) If the AMI boots
+# BIOS-only and has no ESP, this override can be dropped.
+os_filesystem_whitelist:
+  - vfat

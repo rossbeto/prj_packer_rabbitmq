@@ -30,3 +30,4 @@ packer_cache/
 # Editors
 .vscode/
 .idea/
+ansible/.collections/

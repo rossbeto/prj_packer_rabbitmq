@@ -1,0 +1,7 @@
+---
+# ansible-lint for ansible/ (make lint-ansible). Collections come from `make galaxy`.
+profile: production
+offline: true
+exclude_paths:
+  - ansible/.collections/
+  - .venv/

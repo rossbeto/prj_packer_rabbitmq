@@ -19,7 +19,7 @@
         {"Key": "BaseAmiId", "Value": "ami-0bbbbbbbbbbbbbbb2"},
         {"Key": "BaseAmiName", "Value": "debian-13-amd64-20261110-2300"},
         {"Key": "RabbitMQVersion", "Value": "4.0.5-6+deb13u2"},
-        {"Key": "ErlangVersion", "Value": "1:27.3.4.1+dfsg-1+deb13u3"},
+        {"Key": "ErlangVersion", "Value": "1:27.3.4.1+dfsg-1+deb13u4"},
         {"Key": "BuildTimestamp", "Value": "20261204120000"}
       ]
     }

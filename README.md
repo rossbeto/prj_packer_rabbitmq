@@ -7,12 +7,12 @@ A node launched from the image comes up with:
 - its message topology (users, vhosts, permissions, exchanges, queues, bindings, policies) imported from a RabbitMQ **definitions document** in AWS Secrets Manager;
 - its broker data on a separate, encrypted EBS volume, which it formats once and then mounts.
 
-> **Status: in development (phase 002 of 011).** The design, the security controls and the verification ladder (static → unit → local systemd container → real AWS build) are documented as the phases land. Nothing in `make ci` talks to AWS.
+> **Status: in development (phase 003 of 011).** The design, the security controls and the verification ladder (static → unit → local systemd container → real AWS build) are documented as the phases land. Nothing in `make ci` talks to AWS.
 
 ## Quick start (local checks only)
 ```bash
 make setup     # uv-managed dev tools + git hooks
-make ci        # lint, validate, unit and policy tests, forbidden terms, secret scan
+make ci        # lint (incl. ansible-lint), validate, unit and policy tests, forbidden terms, secret scan
 ```
 Before a first real bake (a human, with their own AWS credentials):
 ```bash
@@ -26,8 +26,8 @@ Requirements: `uv`, Docker (bats, terraform, gitleaks, actionlint and trivy run 
 | Path | What |
 |---|---|
 | `images/rabbitmq-debian13/` | Packer template (phase 002) |
-| `ansible/` | OS hardening layer (phase 003) |
-| `installers/` | Shell installers run inside the bake (phases 003–004) |
+| `ansible/` | OS baseline + devsec hardening (pinned collections: `make galaxy`) |
+| `installers/` | Shell installers run inside the bake; `lib/verify-signature.sh` pins vendor keys by fingerprint |
 | `scripts/` | In-bake checks, helpers, guardrails |
 | `tools/` | Tool pins and runners |
 | `tests/` | Policy tests (pytest), unit tests (bats), container tests (phase 007) |

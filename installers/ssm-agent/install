@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Install the AWS Systems Manager agent from the REGIONAL bucket, signature-verified (D-18).
+# Launched nodes have no key pair and no inbound 22: Session Manager is the operator's way in.
+#
+#   install [--region <region>]
+#     region: the argument (Packer passes var.region), else the builder's IMDSv2 region.
+#
+# The agent is enabled, NOT started: Packer does not need it, and starting it would register the
+# builder as a managed instance. (Starting it would be harmless, just noisy.)
+# AWS lists no arm64 .deb signature (docs table, 2026-12-04): amd64 only, like the image.
+#
+# Test seams (bats): CURL, DPKG, SYSTEMCTL, IMDS_ENDPOINT, SYSTEMD_DIR, VERIFY, ARCH.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+CURL=${CURL:-curl}
+DPKG=${DPKG:-dpkg}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+IMDS_ENDPOINT=${IMDS_ENDPOINT:-http://169.254.169.254}
+SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+VERIFY=${VERIFY:-$HERE/../lib/verify-signature.sh}
+# From https://docs.aws.amazon.com/systems-manager/latest/userguide/verify-agent-signature.html
+# (key for agent v3.3.4851.0 and later; expires 2027-11-25). Rotate the key file and this pin together.
+SSM_KEY_FINGERPRINT="1C5B 395C BE5E 74E2 F1CA 2159 2784 DBF3 88D1 9D46"
+
+region=""
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --region)
+      region=${2:?--region needs a value}
+      shift 2
+      ;;
+    *)
+      echo "usage: $0 [--region <region>]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ -z "$region" ]; then
+  token=$("$CURL" -fsS -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" \
+    "$IMDS_ENDPOINT/latest/api/token" 2>/dev/null || true)
+  if [ -n "$token" ]; then
+    region=$("$CURL" -fsS -H "X-aws-ec2-metadata-token: $token" \
+      "$IMDS_ENDPOINT/latest/meta-data/placement/region" 2>/dev/null || true)
+  fi
+fi
+if ! [[ "$region" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]]; then
+  echo "ssm-agent: no usable region ('$region'): pass --region or run on EC2 with IMDSv2" >&2
+  exit 3
+fi
+
+arch=${ARCH:-$("$DPKG" --print-architecture)}
+if [ "$arch" != "amd64" ]; then
+  echo "ssm-agent: architecture $arch is not supported by this image (amd64 only)" >&2
+  exit 4
+fi
+
+url="https://s3.${region}.amazonaws.com/amazon-ssm-${region}/latest/debian_${arch}/amazon-ssm-agent.deb"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+echo "ssm-agent: downloading $url"
+"$CURL" -fsSL --retry 3 -o "$work/amazon-ssm-agent.deb" "$url"
+"$CURL" -fsSL --retry 3 -o "$work/amazon-ssm-agent.deb.sig" "$url.sig"
+"$VERIFY" "$work/amazon-ssm-agent.deb" "$work/amazon-ssm-agent.deb.sig" \
+  "$HERE/ssm-agent.asc" "$SSM_KEY_FINGERPRINT"
+
+"$DPKG" -i "$work/amazon-ssm-agent.deb"
+
+# Keep the agent alive under memory pressure: it is the only way into a node (from the
+# reference base image).
+mkdir -p "$SYSTEMD_DIR/amazon-ssm-agent.service.d"
+cat >"$SYSTEMD_DIR/amazon-ssm-agent.service.d/override.conf" <<'EOF'
+[Service]
+OOMScoreAdjust=-1000
+MemoryMin=96M
+EOF
+
+"$SYSTEMCTL" enable amazon-ssm-agent
+echo "ssm-agent: installed and enabled (not started)"

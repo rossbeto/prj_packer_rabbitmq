@@ -1,0 +1,17 @@
+---
+# OS baseline (from the reference base image's `common` role, without its internal mirrors,
+# internal packages, DNS search domains and debug output).
+- name: Packages
+  ansible.builtin.import_tasks: packages.yml
+
+- name: SSH login group
+  ansible.builtin.import_tasks: ssh_users.yml
+
+- name: Time and locale
+  ansible.builtin.import_tasks: time.yml
+
+- name: File descriptor limits
+  ansible.builtin.import_tasks: ulimits.yml
+
+- name: Cloud-init default user
+  ansible.builtin.import_tasks: cloud_init.yml

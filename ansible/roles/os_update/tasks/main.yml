@@ -1,0 +1,8 @@
+---
+# Bring every package to the archive's current state (security fixes included). Held packages
+# (RabbitMQ and Erlang, phase 004) are not touched; this runs before they are installed anyway.
+- name: Upgrade all packages (dist-upgrade)
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+  when: os_update | bool

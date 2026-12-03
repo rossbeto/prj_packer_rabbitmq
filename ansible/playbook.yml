@@ -1,0 +1,34 @@
+---
+# OS layer of the bake. Run by the Packer ansible provisioner; variables from Packer arrive as
+# one JSON --extra-vars document (see images/rabbitmq-debian13/build.pkr.hcl).
+#
+# Order matters:
+#   play 1  baseline -> aws_tools -> os_hardening -> os_update -> cleanup
+#   play 2  ssh_hardening, LAST (D-12): its Match rules deny the builder's own source address
+#           for NEW connections; Packer keeps using the one connection it already has.
+# Build-identity cleanup (host keys, authorized_keys, leases) is NOT here: it must run after the
+# smoke test, as the last provisioner (scripts/final-cleanup.sh, phase 006).
+
+- name: OS baseline and hardening
+  hosts: all
+  become: true
+  gather_facts: true
+  vars_files:
+    - vars/common.yml
+    - vars/os_hardening.yml
+  roles:
+    - role: baseline
+    - role: aws_tools
+    - role: devsec.hardening.os_hardening
+    - role: os_update
+    - role: cleanup
+
+- name: SSH hardening (last)
+  hosts: all
+  become: true
+  gather_facts: true
+  vars_files:
+    - vars/common.yml
+    - vars/ssh_hardening.yml
+  roles:
+    - role: devsec.hardening.ssh_hardening

@@ -160,6 +160,31 @@ variable "extra_tags" {
   default     = {}
 }
 
+# ── OS layer (Ansible) ────────────────────────────────────────────────────────
+variable "ssh_allowed_cidrs" {
+  type        = list(string)
+  description = "Networks from which members of ssh-users may log in over SSH (sshd Match rules, D-12). Everything else is denied by sshd. [] = no Match rules (rely on security groups only)."
+  default     = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+}
+
+variable "ssh_build_cidrs" {
+  type        = list(string)
+  description = "Extra source ranges allowed by sshd during the bake only (D-12 fallback 1, e.g. [\"<your-ip>/32\"]); removed and asserted by the final cleanup."
+  default     = []
+}
+
+variable "os_update" {
+  type        = bool
+  description = "dist-upgrade every package during the bake (immutable image: patching = rebake)."
+  default     = true
+}
+
+variable "install_cloudwatch_agent" {
+  type        = bool
+  description = "Install the CloudWatch agent (signature-verified; fails closed until its key fingerprint is pinned in ansible/roles/aws_tools/defaults/main.yml)."
+  default     = false
+}
+
 # ── RabbitMQ layer (used from phase 004; in the name and tags already) ──────
 variable "rabbitmq_version" {
   type        = string
