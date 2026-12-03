@@ -1,0 +1,42 @@
+[project]
+name = "prj-packer-rabbitmq"
+version = "0.1.0"
+description = "Packer project that bakes packer-hardened-rabbitmq-ami: a hardened RabbitMQ 4 AMI on Debian 13"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.13"
+
+[dependency-groups]
+dev = [
+  "pytest",
+  "hypothesis",
+  "ruff",
+  "mypy",
+  "pre-commit",
+  "shellcheck-py",
+  "ansible-core",
+  "ansible-lint",
+  "zizmor",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["container: L2 tests in a Debian 13 systemd container (make test-container)"]
+addopts = "-m 'not container'"
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF", "PT"]
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "S607"]
+"scripts/forbidden_terms.py" = ["S603", "S607"]
+
+[tool.mypy]
+strict = true
+files = ["scripts", "tests"]

@@ -1,0 +1,50 @@
+# Install once: make setup
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-json
+      - id: check-toml
+      - id: check-executables-have-shebangs
+      - id: detect-private-key
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --check
+        language: system
+        types: [python]
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check
+        language: system
+        types: [python]
+      - id: shellcheck
+        name: shellcheck
+        entry: uv run shellcheck -x
+        language: system
+        types: [shell]
+      - id: packer-fmt
+        name: packer fmt
+        entry: packer fmt -check -diff
+        language: system
+        files: \.pkr(vars)?\.hcl$
+      - id: forbidden-terms
+        name: no employer or internal names (files)
+        entry: python3 scripts/forbidden_terms.py check
+        language: system
+        pass_filenames: false
+      - id: forbidden-terms-message
+        name: no employer or internal names (commit message)
+        entry: scripts/check_commit_message.sh
+        language: system
+        stages: [commit-msg]

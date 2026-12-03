@@ -1,0 +1,32 @@
+# Build output and evidence (packer manifests, rendered definitions, downloaded reports)
+build/
+manifest.json
+manifest-*.json
+# Local overrides and secrets: never committed
+*.pkrvars.local.hcl
+.env
+*.pem
+id_rsa*
+id_ed25519*
+# Rendered definitions carry password hashes: only the template is committed
+definitions.json
+# Python / tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.ansible/
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+crash.log
+# Packer
+packer_cache/
+# Editors
+.vscode/
+.idea/
