@@ -1,0 +1,32 @@
+{
+  "users": [
+    {"name": "userA", "password_hash": "@env:USERA_PASSWORD", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": []},
+    {"name": "userB", "password_hash": "@env:USERB_PASSWORD", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": []},
+    {"name": "userC", "password_hash": "@env:USERC_PASSWORD", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": ["monitoring"]},
+    {"name": "userAdmin", "password_hash": "@env:USERADMIN_PASSWORD", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": ["administrator"], "_optional": true}
+  ],
+  "vhosts": [{"name": "demo"}],
+  "permissions": [
+    {"user": "userA", "vhost": "demo", "configure": "^$", "write": "^orders\\.events$", "read": "^$"},
+    {"user": "userB", "vhost": "demo", "configure": "^$", "write": "^$", "read": "^orders\\.(audit|billing)$"},
+    {"user": "userC", "vhost": "demo", "configure": "^$", "write": "^$", "read": "^$"},
+    {"user": "userAdmin", "vhost": "demo", "configure": ".*", "write": ".*", "read": ".*"}
+  ],
+  "exchanges": [
+    {"name": "orders.events", "vhost": "demo", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {}},
+    {"name": "orders.dlx", "vhost": "demo", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {}}
+  ],
+  "queues": [
+    {"name": "orders.audit", "vhost": "demo", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic", "x-message-ttl": 7200000, "x-dead-letter-exchange": "orders.dlx"}},
+    {"name": "orders.billing", "vhost": "demo", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum"}},
+    {"name": "orders.dead-letter", "vhost": "demo", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic", "x-max-length": 100000}}
+  ],
+  "bindings": [
+    {"source": "orders.events", "vhost": "demo", "destination": "orders.audit", "destination_type": "queue", "routing_key": "orders.#", "arguments": {}},
+    {"source": "orders.events", "vhost": "demo", "destination": "orders.billing", "destination_type": "queue", "routing_key": "orders.*.paid", "arguments": {}},
+    {"source": "orders.dlx", "vhost": "demo", "destination": "orders.dead-letter", "destination_type": "queue", "routing_key": "", "arguments": {}}
+  ],
+  "policies": [
+    {"name": "orders-length-limit", "vhost": "demo", "pattern": "^orders\\.audit$", "apply-to": "queues", "priority": 0, "definition": {"max-length": 100000}}
+  ]
+}

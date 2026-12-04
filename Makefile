@@ -10,7 +10,7 @@ GUARD := scripts/check-release-vars.sh
 DEV_VARS := -var-file=common.pkrvars.hcl -var-file=dev.pkrvars.hcl
 RELEASE_VARS := -var-file=common.pkrvars.hcl -var-file=release.pkrvars.hcl
 
-.PHONY: help setup galaxy fmt lint lint-py lint-shell lint-packer lint-ansible lint-actions validate bake-dev bake-release test test-py test-bats test-container forbidden-terms gitleaks ci clean
+.PHONY: help setup galaxy fmt lint lint-py lint-shell lint-packer lint-ansible lint-actions validate bake-dev bake-release test test-py test-bats test-container defs defs-upload forbidden-terms gitleaks ci clean
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -88,8 +88,8 @@ bake-release: ## (human, L3) Bake a release AMI from a clean, committed HEAD
 
 test: test-py test-bats ## Unit + policy tests (L1)
 
-test-py: galaxy
-	$(UV) run pytest -q
+test-py: galaxy ## pytest: policy tests + rmqdefs (coverage gate 90 % on rmqdefs)
+	$(UV) run pytest -q --cov=rmqdefs --cov-report=term-missing:skip-covered --cov-fail-under=90
 
 test-bats: ## bats unit tests, in the pinned bats image plus jq (built locally once)
 	. tools/versions.env; \
@@ -104,6 +104,23 @@ test-container: ## L2: real packages and broker in the pinned Debian 13 image (n
 	  "$$DEBIAN_IMAGE" bash -c 'apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends jq python3 procps iproute2 >/dev/null && /w/tests/container/rabbitmq-layer.sh'
 	# The systemd boot checks (units, ordering, data volume on a loop device) come in phase 007.
 
+# ── Definitions (phase 005). The passwords come from the environment, never from a file in the repo.
+DEFS_TEMPLATE := definitions/definitions.template.json
+DEFS_OUT := build/definitions.json
+
+defs: ## Render the template to build/definitions.json (0600) and validate it (USER*_PASSWORD env)
+	$(UV) run rmqdefs render $(DEFS_TEMPLATE) -o $(DEFS_OUT)
+	$(UV) run rmqdefs validate $(DEFS_OUT)
+
+# (human) Writes to a real AWS account. Agents and CI never run this.
+defs-upload: ## (human) Put build/definitions.json into the Secrets Manager secret SECRET=<id|arn>
+	if [ -z "$${SECRET:-}" ]; then echo "refused: set SECRET=<secret id or ARN>"; exit 1; fi
+	if [ ! -f $(DEFS_OUT) ]; then echo "refused: no $(DEFS_OUT); run make defs first"; exit 1; fi
+	$(UV) run rmqdefs validate --strict $(DEFS_OUT)
+	if ! aws sts get-caller-identity >/dev/null; then echo "refused: no usable AWS credentials"; exit 1; fi
+	echo "+ aws secretsmanager put-secret-value --secret-id $$SECRET --secret-string file://$(DEFS_OUT)"
+	aws secretsmanager put-secret-value --secret-id "$$SECRET" --secret-string file://$(DEFS_OUT) --query VersionId --output text
+
 forbidden-terms: ## No employer or internal names in files and commit messages
 	python3 scripts/forbidden_terms.py check --history
 
@@ -113,4 +130,4 @@ gitleaks: ## Secret scan of history and working tree
 ci: lint validate test forbidden-terms gitleaks ## Everything the PR pipeline runs
 
 clean: ## Remove local build output and tool caches
-	rm -rf build .pytest_cache .ruff_cache .mypy_cache .hypothesis
+	rm -rf build .pytest_cache .ruff_cache .mypy_cache .hypothesis .coverage

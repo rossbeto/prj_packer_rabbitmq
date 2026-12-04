@@ -60,14 +60,14 @@ fi
 grep -Eq ':5672 ' <<<"$listen" || fail "no AMQP listener on 5672"
 echo "management on 127.0.0.1:15672 only; AMQP on 5672"
 
-# Real hashes, computed the way RabbitMQ does: base64(salt4 + sha256(salt4 + password)).
-hash() {
-  python3 -c 'import base64,hashlib,os,sys; s=os.urandom(4); print(base64.b64encode(s+hashlib.sha256(s+sys.argv[1].encode()).digest()).decode())' "$1"
-}
+# The shipped template, rendered by rmqdefs (phase 005): its hashes are the cross-check of
+# rmqdefs.hashing against the real broker (authenticate_user below). No dependencies, so the
+# image's python3 runs it from the read-only checkout.
 mkdir -p /etc/rmq-ami
-jq --arg a "$(hash pwA)" --arg b "$(hash pwB)" \
-  '.users[0].password_hash = $a | .users[1].password_hash = $b' \
-  /w/tests/bats/fixtures/definitions-demo.json >/etc/rmq-ami/definitions.json
+rmqdefs() { PYTHONPATH=/w/tools/rmqdefs/src PYTHONDONTWRITEBYTECODE=1 python3 -m rmqdefs.cli "$@"; }
+USERA_PASSWORD=pwA USERB_PASSWORD=pwB USERC_PASSWORD=pwC \
+  rmqdefs render /w/definitions/definitions.template.json -o /etc/rmq-ami/definitions.json
+rmqdefs validate --strict /etc/rmq-ami/definitions.json
 sed -i 's/^RMQ_IMPORT_TIMEOUT=.*/RMQ_IMPORT_TIMEOUT=60/' /etc/default/rmq-ami
 
 if ! out=$(/usr/local/sbin/rmq-definitions-bootstrap.sh --source=file 2>&1); then
@@ -78,22 +78,68 @@ printf '%s\n' "$out" | sed 's/^/  /'
 echo "== after the bootstrap"
 
 users=$(rabbitmqctl -s list_users --formatter json)
-jq -e '[.[].user] | sort == ["userA", "userB"]' <<<"$users" >/dev/null || fail "users: $users"
-echo "users: userA userB (guest deleted)"
+jq -e '[.[].user] | sort == ["userA", "userB", "userC"]' <<<"$users" >/dev/null || fail "users: $users"
+echo "users: userA userB userC (guest deleted; the optional userAdmin not rendered)"
 perms=$(rabbitmqctl -s list_permissions -p demo)
 if grep -q '\.\*' <<<"$perms"; then
   fail "a wide-open permission: $perms"
 fi
 echo "permissions scoped (no .*)"
 bindings=$(rabbitmqctl -s list_bindings -p demo source_name destination_name routing_key)
-grep -q $'^orders.events\torders.audit\t#$' <<<"$bindings" || fail "the binding is missing: $bindings"
-echo "binding orders.events -> orders.audit present"
+for b in $'orders.events\torders.audit\torders.#' $'orders.events\torders.billing\torders.*.paid' \
+  $'orders.dlx\torders.dead-letter\t'; do
+  grep -qxF "$b" <<<"$bindings" || fail "binding missing: ${b//$'\t'/ | } in: $bindings"
+done
+echo "bindings: 3 present (topic x2, dead-letter fanout)"
+qtypes=$(rabbitmqctl -s list_queues -p demo name type)
+grep -qx $'orders.billing\tquorum' <<<"$qtypes" || fail "orders.billing is not a quorum queue: $qtypes"
+grep -qx $'orders.audit\tclassic' <<<"$qtypes" || fail "orders.audit is not classic: $qtypes"
+echo "queue types: orders.billing quorum, orders.audit classic"
+pols=$(rabbitmqctl -s list_policies -p demo --formatter json)
+jq -e 'any(.[]; .name == "orders-length-limit" and (.definition | fromjson? // .)["max-length"] == 100000)' \
+  <<<"$pols" >/dev/null || fail "policy orders-length-limit missing: $pols"
+echo "policy orders-length-limit present"
 test -f /var/lib/rabbitmq/.rmq-bootstrap-done || fail "no done marker"
-rabbitmqctl -q authenticate_user userA pwA >/dev/null || fail "userA cannot authenticate"
+for u in A B C; do
+  rabbitmqctl -q authenticate_user "user$u" "pw$u" >/dev/null || fail "user$u cannot authenticate (rmqdefs hash)"
+done
 if rabbitmqctl -q authenticate_user userA wrong >/dev/null 2>&1; then
   fail "a wrong password was accepted"
 fi
-echo "userA authenticates with its password; a wrong one is refused"
+echo "userA/B/C authenticate with the rmqdefs hashes; a wrong password is refused"
+
+# userC: tag monitoring, ^$ on configure/write/read of demo. The management API must show it the
+# demo queues (monitoring needs a permission ENTRY on the vhost, not any match: with no entry the
+# same call is a 401, probed in phase 005). userA has no management tag: 401.
+# Prints "<http status> <sorted names, comma-separated>"; 000 when the listener is not up yet.
+mgmt() {
+  python3 - "$@" <<'PY'
+import base64, json, sys, urllib.error, urllib.request
+user, pw, path = sys.argv[1:4]
+req = urllib.request.Request("http://127.0.0.1:15672" + path)
+req.add_header("Authorization", "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode())
+try:
+    with urllib.request.urlopen(req, timeout=10) as r:
+        body = json.loads(r.read())
+        names = sorted(x.get("name", "") for x in body) if isinstance(body, list) else []
+        print(r.status, ",".join(names))
+except urllib.error.HTTPError as e:
+    print(e.code, "")
+except OSError:
+    print("000", "")
+PY
+}
+want="200 orders.audit,orders.billing,orders.dead-letter"
+# The listing comes from the stats DB: it can be empty for a few seconds after the import.
+for _ in $(seq 1 30); do
+  got=$(mgmt userC pwC /api/queues/demo)
+  if [ "$got" = "$want" ]; then break; fi
+  sleep 1
+done
+[ "$got" = "$want" ] || fail "userC (monitoring) via the management API: got '$got', want '$want'"
+got=$(mgmt userA pwA /api/queues/demo)
+[ "${got%% *}" = 401 ] || fail "userA (no tags) reached the management API: $got"
+echo "management API: userC (monitoring, ^\$ only) lists the demo queues; userA (no tags) gets 401"
 
 out=$(/usr/local/sbin/rmq-definitions-bootstrap.sh --source=file 2>&1)
 grep -q "nothing to do" <<<"$out" || fail "the second run was not a no-op"

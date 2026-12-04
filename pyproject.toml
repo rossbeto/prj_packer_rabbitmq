@@ -19,13 +19,21 @@ dev = [
   "zizmor",
   "python-hcl2>=8.2.0",
   "types-pyyaml>=6.0.12.20261122",
+  "pytest-cov",
+  "rmqdefs",
 ]
 
 [tool.uv]
 package = false
 
+[tool.uv.workspace]
+members = ["tools/rmqdefs"]
+
+[tool.uv.sources]
+rmqdefs = { workspace = true }
+
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "tools/rmqdefs/tests"]
 markers = ["container: L2 tests in a Debian 13 systemd container (make test-container)"]
 addopts = "-m 'not container'"
 
@@ -37,8 +45,9 @@ target-version = "py313"
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF", "PT"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603", "S607"]
+"tools/rmqdefs/tests/**" = ["S101", "S603", "S607"]
 "scripts/forbidden_terms.py" = ["S603", "S607"]
 
 [tool.mypy]
 strict = true
-files = ["scripts", "tests"]
+files = ["scripts", "tests", "tools/rmqdefs/src", "tools/rmqdefs/tests"]

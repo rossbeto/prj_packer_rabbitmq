@@ -12,6 +12,8 @@ A Packer project that bakes the AMI `packer-hardened-rabbitmq-ami`: Debian 13 + 
 | `ansible/` | OS baseline + devsec hardening (Packer ansible provisioner) | 003 |
 | `installers/<name>/install` | Shell installers copied into the builder and run as root | 003–004 |
 | `scripts/` | In-bake checks (smoke, security, audit, final cleanup), helpers, guardrails | 001, 006 |
+| `tools/rmqdefs/` | uv workspace package `rmqdefs`: hash, render, validate, diff definitions | 005 |
+| `definitions/` | `definitions.template.json` (`@env:` placeholders, never hashes) + README | 005 |
 | `tools/versions.env` | **Every pinned tool image.** `tools/run-in-container.sh <KEY> -- args` runs one | 001 |
 | `tests/policy/` | pytest: repository rules | 001+ |
 | `tests/bats/` | bats unit tests for shell scripts (load `test_helper`) | 001+ |
