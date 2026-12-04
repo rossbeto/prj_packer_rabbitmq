@@ -33,15 +33,15 @@ terraform -chdir=infra/rabbitmq-node apply              # 3. everything else: th
 ```bash
 terraform -chdir=infra/rabbitmq-node apply
 make defs defs-upload SECRET="$(terraform -chdir=infra/rabbitmq-node output -raw secret_arn)"
-$(terraform -chdir=infra/rabbitmq-node output -raw apply_definitions_command)
+eval "$(terraform -chdir=infra/rabbitmq-node output -raw apply_definitions_command)"
 ```
 
 ## Check it (L3)
 ```bash
-$(terraform -chdir=infra/rabbitmq-node output -raw ssm_session_command)
+eval "$(terraform -chdir=infra/rabbitmq-node output -raw ssm_session_command)"
 #   sudo journalctl -u rmq-data-volume -u rmq-definitions-bootstrap -b    (U-V13, U-V14)
 #   findmnt /var/lib/rabbitmq ; sudo rabbitmqctl list_users ; sudo rabbitmq-diagnostics check_local_alarms
-$(terraform -chdir=infra/rabbitmq-node output -raw amqp_port_forward_command)   # in a 2nd terminal
+eval "$(terraform -chdir=infra/rabbitmq-node output -raw amqp_port_forward_command)"   # in a 2nd terminal
 USERA_PASSWORD=... USERB_PASSWORD=... uv run scripts/client-roundtrip.py   # publish as userA, consume as userB
 ```
 Then reboot the node and run the round trip again. The volume is mounted by label, and the bootstrap is skipped because its marker exists.
@@ -52,7 +52,7 @@ Render with the new password, upload, and re-apply. Clients keep working until t
 ```bash
 make defs
 make defs-upload SECRET=...
-$(terraform -chdir=infra/rabbitmq-node output -raw apply_definitions_command)
+eval "$(terraform -chdir=infra/rabbitmq-node output -raw apply_definitions_command)"
 ```
 
 `rmqdefs diff` shows what changes before you upload.

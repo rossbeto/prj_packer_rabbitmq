@@ -111,7 +111,14 @@ check_packages() {
       fail "package $pat is installed"
     fi
   done
-  ok "no MTA, no unattended-upgrades, no at"
+  # No compiler toolchain (D-17). Exact names and gcc-NN only: gcc-NN-base is a runtime library
+  # every Debian system has, and must not match.
+  for pat in gcc 'gcc-[0-9][0-9]' g++ 'g++-[0-9][0-9]' clang build-essential; do
+    if pkg_installed "$pat"; then
+      fail "compiler package $pat is installed"
+    fi
+  done
+  ok "no MTA, no unattended-upgrades, no at, no compilers"
 }
 
 # ── IMDSv2 only (the launch template enforces it; the builder must show the same) ───────────

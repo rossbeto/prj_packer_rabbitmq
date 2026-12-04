@@ -248,6 +248,26 @@ broker_calls() { cat "$FAKE_RMQ/calls" 2>/dev/null || true; }
   assert_file_not_exist "$MARKER"
 }
 
+@test "a re-apply waits for the NEW password hash, not just for the user to exist" {
+  # The users and topology are already there, with userB's OLD hash (a rotation).
+  with_file
+  run "$SCRIPT" --source=file
+  assert_success
+  jq '(.users[] | select(.name == "userB") | .password_hash) = "NEW-FAKE-HASH"' "$DEMO" \
+    >"$BATS_TEST_TMPDIR/definitions.json"
+  rm -f "$FAKE_RMQ/polls"
+  FAKE_LAND_AFTER=never run "$SCRIPT" --force --source=file
+  assert_failure 1
+  assert_output --partial "still missing: passwords: userB"
+  refute_output --partial "NEW-FAKE-HASH"
+  rm -f "$FAKE_RMQ/polls"
+  FAKE_LAND_AFTER=3 run "$SCRIPT" --force --source=file
+  assert_success
+  assert_output --partial "definitions imported"
+  run awk -F '\t' '$1 == "userB" {print $2}' "$FAKE_RMQ/hashes"
+  assert_output NEW-FAKE-HASH
+}
+
 @test "a topology-only payload keeps the existing accounts (and removes guest)" {
   printf '%s\n' guest admin0 >"$FAKE_RMQ/users"
   payload 'del(.users) | del(.permissions)'

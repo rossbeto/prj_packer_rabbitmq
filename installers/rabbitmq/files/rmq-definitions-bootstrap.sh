@@ -134,6 +134,12 @@ hint_cloud_init() {
 }
 
 rmq_users() { rabbitmqctl -q list_users --formatter json | jq -r '.[].user'; }
+# "name<TAB>password_hash" of the broker's users. Captured and compared only, never printed.
+rmq_user_hashes() {
+  local out
+  out=$(rabbitmqctl -q export_definitions -)
+  jq -r '(.users // [])[] | "\(.name)\t\(.password_hash // "")"' <<<"$out"
+}
 
 # Exchanges and queues are per vhost, so they are compared as "vhost<TAB>name" keys. (The
 # reference listed only the default vhost "/": topology in any other vhost never "landed" and
@@ -209,13 +215,24 @@ validate() {
 }
 
 # Names in the payload that the broker does not show yet ("" when everything landed).
+# "passwords": users whose CURRENT hash on the broker is not the payload's. On a re-apply
+# (--force, a rotation) every user already exists, so existence alone "lands" at once, before
+# the asynchronous import has written the new hash (found by L2: the new password was refused
+# right after "definitions imported"). Only names are reported, never hashes.
 missing_objects() {
   local defs=$1 kind want have miss out=""
-  for kind in exchanges queues users; do
+  for kind in exchanges queues users passwords; do
     if [ "$kind" = users ]; then
       want=$(jq -r '(.users // [])[].name' <<<"$defs" | sort -u)
       [ -n "$want" ] || continue
       have=$(rmq_users | sort -u)
+    elif [ "$kind" = passwords ]; then
+      want=$(jq -r '(.users // [])[] | select(.password_hash) | "\(.name)\t\(.password_hash)"' <<<"$defs" | sort -u)
+      [ -n "$want" ] || continue
+      have=$(rmq_user_hashes | sort -u)
+      miss=$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | cut -f1)
+      [ -z "$miss" ] || out+=" passwords: $(tr '\n' ' ' <<<"$miss")"
+      continue
     else
       want=$(payload_keys "$kind" "$defs" | sort -u)
       [ -n "$want" ] || continue

@@ -3,7 +3,8 @@
 # exchanges and queues as "vhost<TAB>name" lines, vhost "*" = present in every vhost (amq.*).
 # Like the real CLI: list_* show ONE vhost (-p, default "/"), -q prints a "name" header, -s not. import_definitions queues the payload's names as "pending"; they land after
 # $FAKE_LAND_AFTER list_* calls (default 0 = at the next poll; "never" = never). Calls are logged
-# to $FAKE_RMQ/calls.
+# to $FAKE_RMQ/calls. Password hashes: $FAKE_RMQ/hashes ("name<TAB>hash"), updated when the
+# import lands; export_definitions shows them, like the real CLI.
 set -euo pipefail
 S=${FAKE_RMQ:?}
 printf '%s %s\n' "$(basename "$0")" "$*" >>"$S/calls"
@@ -31,6 +32,9 @@ land_if_due() {
   if [ "$polls" -gt "${FAKE_LAND_AFTER:-0}" ]; then
     { cat "$S/users"; jq -r '(.users // [])[].name' "$S/pending.json"; } | awk '!seen[$0]++' >"$S/users.new"
     mv "$S/users.new" "$S/users"
+    { jq -r '(.users // [])[] | "\(.name)\t\(.password_hash // "")"' "$S/pending.json"; cat "$S/hashes" 2>/dev/null || true; } \
+      | awk -F '\t' '!seen[$1]++' >"$S/hashes.new"
+    mv "$S/hashes.new" "$S/hashes"
     for k in exchanges queues; do
       { cat "$S/$k"; jq -r --arg k "$k" '(.[$k] // [])[] | "\(.vhost // "/")\t\(.name)"' "$S/pending.json"; } \
         | awk '!seen[$0]++' >"$S/$k.new"
@@ -51,7 +55,13 @@ case "${args[0]}" in
     kind=${args[0]#list_}
     awk -F '\t' -v vh="$vhost" '$1 == vh || $1 == "*" {print $2}' "$S/$kind"
     ;;
+  export_definitions)
+    land_if_due
+    touch "$S/hashes"
+    jq -Rn '{users: [inputs | select(length > 0) | split("\t") | {name: .[0], password_hash: .[1]}]}' <"$S/hashes"
+    ;;
   import_definitions)
+    rm -f "$S/imported.json" "$S/pending.json" # a re-apply: the previous copy is 0400
     cp "${args[1]}" "$S/imported.json"
     : >"$S/imported.json.mode" && chmod "$(stat -c %a "${args[1]}")" "$S/imported.json.mode"
     cp "${args[1]}" "$S/pending.json"

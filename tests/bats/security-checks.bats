@@ -136,6 +136,17 @@ esac'
   assert_output --partial "postfix* is installed"
 }
 
+@test "packages: a compiler fails; the gcc runtime base library does not" {
+  # dpkg-query globs itself; the stub answers for the pattern it was given.
+  make_stub DPKG_QUERY dpkg-query 'case ${*: -1} in "gcc-[0-9][0-9]") exit 1 ;; gcc-14-base) printf "gcc-14-base ii \n" ;; *) exit 1 ;; esac'
+  run check_packages
+  assert_success
+  make_stub DPKG_QUERY dpkg-query 'case ${*: -1} in "gcc-[0-9][0-9]") printf "gcc-14 ii \n" ;; *) exit 1 ;; esac'
+  run check_packages
+  assert_failure
+  assert_output --partial "compiler package gcc-[0-9][0-9] is installed"
+}
+
 @test "IMDS: a token and a 401 without it passes; IMDSv1 answering fails" {
   export FAKE_V1=401
   make_stub CURL curl 'if [[ " $* " == *" PUT "* ]]; then echo tok; else echo "$FAKE_V1"; fi'

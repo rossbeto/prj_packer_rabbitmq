@@ -26,7 +26,7 @@ fmt: ## Format Python and Packer files
 
 lint: lint-py lint-shell lint-packer lint-ansible lint-actions lint-terraform ## All static checks (L0)
 
-lint-py:
+lint-py: ## ruff format/check + mypy (strict)
 	$(UV) run ruff format --check .
 	$(UV) run ruff check .
 	$(UV) run mypy
@@ -36,7 +36,7 @@ lint-shell: ## shellcheck every shell script (default severity, follows sources)
 	$(UV) run shellcheck -x "$${scripts[@]}"
 	$(UV) run shellcheck tests/bats/*.bats tests/bats/test_helper.bash  # as the pre-commit hook does
 
-lint-packer:
+lint-packer: ## packer fmt -check
 	if [ -d $(IMAGE_DIR) ]; then packer fmt -check -diff $(IMAGE_DIR); else echo "packer fmt: phase 002"; fi
 
 galaxy: ## Install the pinned Ansible collections into ansible/.collections (network, once)
@@ -50,7 +50,7 @@ lint-ansible: galaxy ## ansible-lint (production profile) + playbook syntax chec
 	$(ANSIBLE_ENV) $(UV) run ansible-lint -q ansible/
 	$(ANSIBLE_ENV) $(UV) run ansible-playbook --syntax-check -i localhost, ansible/playbook.yml
 
-lint-actions:
+lint-actions: ## actionlint + zizmor on .github/workflows
 	if compgen -G '.github/workflows/*.yml' >/dev/null; then \
 	  $(RUN) ACTIONLINT_IMAGE -color; \
 	  $(UV) run zizmor --offline .github/workflows; \
@@ -93,9 +93,13 @@ validate: ## packer validate with production-shaped values, plus runs that must 
 	echo "validate: 2 positive, 5 negative runs as expected"
 
 # ── L3: real AWS bakes. A HUMAN runs these, with their own credentials; agents and CI never do.
-bake-dev: ## (human, L3) Bake a test- AMI from this checkout
+# SKIP_CREATE=true: the whole bake (every check, the evidence) without registering an AMI;
+# the first real run should be one (docs/first-real-build.md).
+SKIP_CREATE ?= false
+bake-dev: ## (human, L3) Bake a test- AMI from this checkout (SKIP_CREATE=true: no AMI)
+	case "$(SKIP_CREATE)" in true|false) ;; *) echo "SKIP_CREATE must be true or false"; exit 2;; esac
 	$(GUARD) --bake $(IMAGE_DIR) $(DEV_VARS)
-	cd $(IMAGE_DIR) && packer init . && packer build $(DEV_VARS) -var skip_create_ami=false .
+	cd $(IMAGE_DIR) && packer init . && packer build $(DEV_VARS) -var skip_create_ami=$(SKIP_CREATE) .
 
 bake-release: ## (human, L3) Bake a release AMI from a clean, committed HEAD
 	if [ -n "$$(git status --porcelain)" ]; then echo "refused: uncommitted changes"; exit 1; fi
