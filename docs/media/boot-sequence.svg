@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 470" width="880" height="470" role="img" aria-labelledby="t d">
+  <title id="t">First boot of a node from packer-hardened-rabbitmq-ami</title>
+  <desc id="d">Three systemd units run in order. rmq-data-volume finds the EBS data volume, never the root disk, formats it only if blank and mounts it by label. rabbitmq-server then starts sandboxed with management on loopback. rmq-definitions-bootstrap runs once: it reads the secret name from an instance tag, fetches the definitions from Secrets Manager, validates and imports them, waits until users, topology and password hashes have landed, removes guest and writes a marker. An SSM document can re-apply the definitions later.</desc>
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #1f2933; }
+    .h { font-size: 17px; font-weight: 700; }
+    .b { font-size: 13.5px; }
+    .s { font-size: 12.5px; fill: #52606d; }
+    .box { fill: #f5f7fa; stroke: #3e4c59; stroke-width: 1.5; rx: 10; }
+    .key { fill: #e8f1fb; stroke: #2f6fb3; stroke-width: 1.5; rx: 10; }
+    .ext { fill: #fff8e6; stroke: #b7791f; stroke-width: 1.5; rx: 10; stroke-dasharray: 5 4; }
+    .arrow { stroke: #3e4c59; stroke-width: 2; fill: none; marker-end: url(#a); }
+    .dash { stroke: #b7791f; stroke-width: 2; fill: none; stroke-dasharray: 6 5; marker-end: url(#a2); }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3e4c59"/></marker>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b7791f"/></marker>
+  </defs>
+
+  <text x="24" y="34" class="h">First boot: no secret and no identity in the image, everything arrives at boot</text>
+
+  <rect x="24" y="60" width="250" height="44" class="box"/>
+  <text x="40" y="87" class="b">local-fs.target</text>
+
+  <path d="M149,104 L149,128" class="arrow"/>
+  <rect x="24" y="130" width="250" height="140" class="key"/>
+  <text x="40" y="156" class="h">rmq-data-volume</text>
+  <text x="40" y="180" class="b">finds /dev/sdf or a by-id link</text>
+  <text x="40" y="200" class="b">never the root disk (Nitro)</text>
+  <text x="40" y="220" class="b">mkfs only if blank (blkid)</text>
+  <text x="40" y="240" class="b">mount LABEL=rabbitmq-data</text>
+  <text x="40" y="260" class="s">nodev, nosuid, noexec</text>
+
+  <path d="M274,200 L334,200" class="arrow"/>
+  <text x="279" y="190" class="s">Requires</text>
+  <rect x="336" y="130" width="240" height="140" class="key"/>
+  <text x="352" y="156" class="h">rabbitmq-server</text>
+  <text x="352" y="180" class="b">pinned RabbitMQ 4.0, Erlang 27</text>
+  <text x="352" y="200" class="b">systemd sandbox drop-in</text>
+  <text x="352" y="220" class="b">management on 127.0.0.1</text>
+  <text x="352" y="240" class="b">fresh Erlang cookie per node</text>
+  <text x="352" y="260" class="s">exposure 9.4 → 7.0</text>
+
+  <path d="M576,200 L614,200" class="arrow"/>
+  <text x="580" y="190" class="s">After</text>
+  <rect x="616" y="130" width="240" height="200" class="key"/>
+  <text x="630" y="156" class="h">definitions-bootstrap</text>
+  <text x="630" y="178" class="s">once: no marker yet</text>
+  <text x="630" y="202" class="b">secret name ← instance tag</text>
+  <text x="630" y="222" class="b">Secrets Manager → validate</text>
+  <text x="630" y="242" class="b">import (asynchronous)</text>
+  <text x="630" y="262" class="b">wait: users, topology and</text>
+  <text x="630" y="280" class="b">password hashes landed</text>
+  <text x="630" y="300" class="b">drop guest → write marker</text>
+  <text x="630" y="320" class="s">fails safe: no marker, retried</text>
+
+  <rect x="616" y="380" width="240" height="66" class="ext"/>
+  <text x="630" y="406" class="b">SSM document: re-apply</text>
+  <text x="630" y="428" class="s">rotation: --force --source=secret</text>
+  <path d="M736,380 L736,334" class="dash"/>
+
+  <rect x="24" y="300" width="526" height="146" class="ext"/>
+  <text x="40" y="326" class="h">Never in the AMI</text>
+  <text x="40" y="350" class="b">SSH host keys · Packer's key · authorized_keys · machine-id</text>
+  <text x="40" y="372" class="b">Erlang cookie · mnesia · definitions payload · bootstrap marker</text>
+  <text x="40" y="394" class="b">the builder's scratch data volume (no_device)</text>
+  <text x="40" y="420" class="s">Removed by final-cleanup, the last provisioner; checked in the bake,</text>
+  <text x="40" y="438" class="s">in the L2 container and from the outside (verify-ami.sh).</text>
+</svg>

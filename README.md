@@ -54,6 +54,7 @@ Requirements:
 | [docs/ci.md](docs/ci.md) | the workflows, the OIDC role, GitLab and generic OIDC |
 | [definitions/README.md](definitions/README.md) | the template, rmqdefs, validation rules |
 | [infra/rabbitmq-node/README.md](infra/rabbitmq-node/README.md) | running a node |
+| [docs/write-up.md](docs/write-up.md) | the long form: the problem, the design, the hard parts, honest limits |
 
 ## Layout
 | Path | What |
