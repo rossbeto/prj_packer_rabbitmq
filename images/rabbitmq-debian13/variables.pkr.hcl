@@ -82,6 +82,13 @@ variable "builder_data_volume_size" {
   type        = number
   description = "Size in GiB of the builder-only scratch data volume."
   default     = 8
+
+  # rabbitmq.conf sets disk_free_limit.absolute = 2GB: on a smaller volume the smoke test's
+  # broker starts in a disk alarm, which BLOCKS every publisher (a hang, found in L2).
+  validation {
+    condition     = var.builder_data_volume_size >= 4
+    error_message = "The builder_data_volume_size must be at least 4 GiB (twice disk_free_limit)."
+  }
 }
 
 variable "kms_key_id" {

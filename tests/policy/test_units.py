@@ -110,6 +110,15 @@ def test_management_listens_on_loopback_only() -> None:
     assert conf["disk_free_limit.absolute"] == "2GB"
 
 
+def test_no_check_reaches_the_loopback_listener_by_hostname() -> None:
+    """With management on 127.0.0.1, `rabbitmq-diagnostics check_port_connectivity` (it dials
+    every listener through the node's hostname) always fails: found in L2, phase 007."""
+    scripts = sorted((ROOT / "scripts").glob("*.sh")) + sorted((ROOT / "tests" / "container").rglob("*.sh"))
+    for script in scripts:
+        code = "\n".join(ln for ln in script.read_text().splitlines() if not ln.lstrip().startswith("#"))
+        assert "check_port_connectivity" not in code, script
+
+
 def test_bootstrap_has_no_user_data_or_plaintext_path() -> None:
     """D-41/D-42: user-data is not a secret store; plaintext passwords are not a payload form."""
     script = (FILES / "rmq-definitions-bootstrap.sh").read_text()

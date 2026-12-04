@@ -6,6 +6,9 @@
 #
 #   sudo env RABBITMQ_VERSION=... ERLANG_VERSION=... ./smoke-test.sh
 #
+# SKIP_AWS_CHECKS=1 skips the AWS CLI and SSM agent checks: for the L2 container only
+# (tests/container), which has neither. The bake never sets it.
+#
 # Uses curl against the management HTTP API (rabbitmqadmin is not installed on Debian). guest
 # still exists during the bake (loopback only); the bootstrap in section 8 deletes it, so
 # nothing after section 8 may use guest.
@@ -82,8 +85,12 @@ ok "rabbitmq.conf as shipped"
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends hello >/dev/null
 apt-get purge -y -qq hello >/dev/null
-aws --version
-systemctl is-enabled --quiet amazon-ssm-agent || fail "amazon-ssm-agent is not enabled"
+if [ "${SKIP_AWS_CHECKS:-0}" = 1 ]; then
+  log "SKIP_AWS_CHECKS=1: AWS CLI and SSM agent not checked (L2 container)"
+else
+  aws --version
+  systemctl is-enabled --quiet amazon-ssm-agent || fail "amazon-ssm-agent is not enabled"
+fi
 # `mount -a` must not double-mount /dev: if /dev's fstab source does not match mountinfo, mount -a
 # adds a second devtmpfs over /dev, shadows /dev/pts and leaves the host unable to allocate a
 # pty (no SSH sessions, no SSM shell). Safe here: /dev is not captured in the AMI.
@@ -92,7 +99,7 @@ dev_mounts=$(awk '$5 == "/dev"' /proc/self/mountinfo)
 assert_eq 1 "$(grep -c . <<<"$dev_mounts")" "mounts on /dev after mount -a"
 assert_eq devpts "$(findmnt -no FSTYPE /dev/pts)" "/dev/pts filesystem"
 python3 -c 'import os; m, s = os.openpty(); print("pty ok:", os.ttyname(s))'
-ok "apt, AWS CLI, SSM agent, mount -a and pty"
+ok "apt, mount -a and pty (AWS CLI and SSM agent unless skipped)"
 
 # ── 5. Data volume: format, mount, never reformat, never the root disk ──────────────────────
 # The builder has a second volume (launch_block_device_mappings at data_device_name; not part
@@ -127,28 +134,39 @@ root_disk=$(
   # shellcheck disable=SC2153 # set by resolve_root_disk, from the sourced script
   echo "$ROOT_DISK"
 )
-log "negative test: handing the data-volume script the root disk $root_disk"
-was_mounted=false
-if mountpoint -q "$MNT"; then
-  was_mounted=true
-  umount "$MNT" # nothing holds it yet: the broker starts in section 6
+if [ ! -b "$root_disk" ]; then
+  # Only in a container (overlay root): there is no root DISK to hand over. Never on EC2.
+  log "the root filesystem is not on a block device ($root_disk): root-disk refusal not exercised"
+else
+  log "negative test: handing the data-volume script the root disk $root_disk"
+  was_mounted=false
+  if mountpoint -q "$MNT"; then
+    was_mounted=true
+    umount "$MNT" # nothing holds it yet: the broker starts in section 6
+  fi
+  refusal=$(RMQ_DATA_DEFAULTS_FILE=/dev/null RMQ_DATA_WAIT_SECONDS=0 "$SBIN/rmq-data-volume.sh" "$root_disk" 2>&1)
+  printf '%s\n' "$refusal"
+  if mountpoint -q "$MNT"; then
+    fail "the script mounted something after being handed the root disk"
+  fi
+  [[ $refusal == *"root disk"* ]] || fail "expected a root-disk refusal"
+  if $was_mounted; then
+    "$SBIN/rmq-data-volume.sh"
+    mountpoint -q "$MNT" || fail "the data volume did not remount"
+  fi
+  ok "the root disk was refused"
 fi
-refusal=$(RMQ_DATA_DEFAULTS_FILE=/dev/null RMQ_DATA_WAIT_SECONDS=0 "$SBIN/rmq-data-volume.sh" "$root_disk" 2>&1)
-printf '%s\n' "$refusal"
-if mountpoint -q "$MNT"; then
-  fail "the script mounted something after being handed the root disk"
-fi
-[[ $refusal == *"root disk"* ]] || fail "expected a root-disk refusal"
-if $was_mounted; then
-  "$SBIN/rmq-data-volume.sh"
-  mountpoint -q "$MNT" || fail "the data volume did not remount"
-fi
-ok "the root disk was refused"
 
 # ── 6. The broker serves (management on loopback only) ──────────────────────────────────────
 systemctl start rabbitmq-server
 timeout 120 rabbitmq-diagnostics -q check_running
-rabbitmq-diagnostics -q check_port_connectivity
+# NOT check_port_connectivity: it connects to every listener through the node's HOSTNAME, and
+# management is bound to 127.0.0.1 on purpose, so it always fails (found in L2, phase 007). A
+# listener check per port, plus the bind-address check below.
+rabbitmq-diagnostics -q check_port_listener 5672
+rabbitmq-diagnostics -q check_port_listener 15672
+# A disk or memory alarm blocks every publisher: the round trip below would hang, not fail.
+rabbitmq-diagnostics -q check_local_alarms || fail "the broker is in an alarm (disk_free_limit 2GB: is the data volume big enough?)"
 enabled=$(rabbitmq-plugins -s list -e)
 [[ $enabled == *rabbitmq_management* ]] || fail "management plugin not running: $enabled"
 api_up() { api GET /overview >/dev/null 2>&1; }
