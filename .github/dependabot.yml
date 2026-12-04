@@ -8,3 +8,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # The aws provider of both modules (the lock files; a PR re-runs the mocked terraform tests).
+  - package-ecosystem: terraform
+    directories: [/infra/github-oidc, /infra/rabbitmq-node]
+    schedule:
+      interval: monthly

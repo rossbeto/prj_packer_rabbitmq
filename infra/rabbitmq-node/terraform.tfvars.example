@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. See README.md for the apply order.
+region       = "eu-west-1"
+vpc_id       = "vpc-<id>"
+subnet_id    = "subnet-<id>"           # private, with a NAT gateway (or create_vpc_endpoints = true)
+client_cidrs = ["10.0.0.0/16"]         # who may reach AMQP 5672; required
+# ami_id               = ""            # empty: newest release image tagged Project=prj_packer_rabbitmq
+# instance_type        = "t3.small"
+# data_volume_size     = 20            # GiB, >= 10
+# secret_name          = "rabbitmq-demo/definitions"
+# secret_recovery_days = 7             # 0: delete at once on destroy
+# kms_key_id           = ""            # a CMK ARN for the volumes and the secret
+# create_vpc_endpoints = false

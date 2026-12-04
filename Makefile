@@ -59,7 +59,7 @@ lint-actions:
 # Terraform modules under infra/: fmt -check, validate, and `terraform test` against a MOCKED
 # aws provider (no credentials, nothing created), in the pinned TERRAFORM_IMAGE. Network: the
 # provider download only, cached in build/. Applying a module is a human step (docs/ci.md).
-TF_MODULES := infra/github-oidc
+TF_MODULES := infra/github-oidc infra/rabbitmq-node
 lint-terraform: ## terraform fmt/validate/test (mocked provider) for every module under infra/
 	for m in $(TF_MODULES); do tools/terraform-check.sh "$$m"; done
 

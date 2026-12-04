@@ -53,3 +53,9 @@ strict = true
 files = ["scripts", "tests", "tools/rmqdefs/src", "tools/rmqdefs/tests"]
 # Runs only inside the L2 container (pika is installed there, not here).
 exclude = ["tests/container/in/"]
+
+# pika: only in scripts/client-roundtrip.py (PEP 723 inline dependency, run with `uv run`) and the
+# L2 container. Not a project dependency, so mypy sees no stubs: treat it as untyped.
+[[tool.mypy.overrides]]
+module = ["pika", "pika.*"]
+ignore_missing_imports = true

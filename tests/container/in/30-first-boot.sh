@@ -69,6 +69,9 @@ dlq_has_one() {
 }
 wait_until 20 1 dlq_has_one || fail "the expired message was not dead-lettered: $(rabbitmqctl -s list_queues -p demo name messages)"
 ok "expired message dead-lettered to orders.dead-letter"
+# The L3 client helper (scripts/client-roundtrip.py), against this broker with the Debian pika.
+python3 /w/scripts/client-roundtrip.py --host 127.0.0.1 || fail "scripts/client-roundtrip.py"
+ok "client round trip: userA -> orders.events -> orders.audit + orders.billing -> userB"
 want="200 orders.audit,orders.billing,orders.dead-letter"
 names_ok() { [ "$(mgmt_names userC USERC_PASSWORD /api/queues/demo)" = "$want" ]; }
 wait_until 30 1 names_ok || fail "userC (monitoring) via the API: $(mgmt_names userC USERC_PASSWORD /api/queues/demo)"
