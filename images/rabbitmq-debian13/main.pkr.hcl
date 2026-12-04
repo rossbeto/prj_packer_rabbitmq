@@ -26,6 +26,18 @@ locals {
     "ssm-agent"    = { install_options = "--region ${var.region}" }
   }
 
+  # In-bake checks (scripts/): uploaded together, because they source scripts/lib.sh. Evidence
+  # is written on the builder to remote_evidence_dir and downloaded to build/evidence/<ami>/.
+  remote_verify_dir   = "/tmp/rmq-verify"
+  verify_scripts      = ["lib.sh", "smoke-test.sh", "security-checks.sh", "audit.sh", "final-cleanup.sh"]
+  remote_evidence_dir = "/tmp/rmq-evidence"
+  evidence_files      = ["lynis-report.dat", "packages.txt", "versions", "systemd-security.txt"]
+  evidence_dir        = "${path.root}/../../build/evidence/${local.ami_name}"
+
+  # An address inside the first allowed range, for the sshd Match probe (cidrhost 0: also valid
+  # for a /32). Empty list = no Match rules = no probe.
+  ssh_probe_allowed_addr = length(var.ssh_allowed_cidrs) == 0 ? "" : cidrhost(var.ssh_allowed_cidrs[0], 0)
+
   # Variables for the Ansible layer, as ONE JSON --extra-vars document: lists stay lists and no
   # shell quoting is involved (Packer passes extra_arguments as argv, not through a shell).
   ansible_vars = {

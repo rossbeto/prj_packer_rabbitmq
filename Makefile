@@ -69,12 +69,15 @@ validate: ## packer validate with production-shaped values, plus runs that must 
 	if [[ $$out != *"base_ami_id must be"* ]]; then echo "FAIL: wrong reason: $$out"; exit 1; fi; \
 	if out=$$(packer validate -var-file=common.pkrvars.hcl -var ssh_interface=telnet . 2>&1); then \
 	  echo "FAIL: validate accepted an unknown ssh_interface"; exit 1; fi; \
-	if [[ $$out != *"ssh_interface must be"* ]]; then echo "FAIL: wrong reason: $$out"; exit 1; fi
+	if [[ $$out != *"ssh_interface must be"* ]]; then echo "FAIL: wrong reason: $$out"; exit 1; fi; \
+	if out=$$(packer validate -var-file=common.pkrvars.hcl -var 'ssh_build_cidrs=["198.51.100.7/32'"'"' x"]' . 2>&1); then \
+	  echo "FAIL: validate accepted a non-CIDR ssh_build_cidrs entry"; exit 1; fi; \
+	if [[ $$out != *"ssh_build_cidrs entry must be"* ]]; then echo "FAIL: wrong reason: $$out"; exit 1; fi
 	rc=0; $(GUARD) $(IMAGE_DIR) $(RELEASE_VARS) >/dev/null 2>&1 || rc=$$?; \
 	if [ "$$rc" -ne 3 ]; then echo "FAIL: release with git_commit=local: guard exit $$rc, expected 3"; exit 1; fi
 	rc=0; $(GUARD) --bake $(IMAGE_DIR) $(DEV_VARS) >/dev/null 2>&1 || rc=$$?; \
 	if [ "$$rc" -ne 4 ]; then echo "FAIL: placeholder base AMI: guard exit $$rc, expected 4"; exit 1; fi
-	echo "validate: 2 positive, 4 negative runs as expected"
+	echo "validate: 2 positive, 5 negative runs as expected"
 
 # ── L3: real AWS bakes. A HUMAN runs these, with their own credentials; agents and CI never do.
 bake-dev: ## (human, L3) Bake a test- AMI from this checkout

@@ -165,12 +165,24 @@ variable "ssh_allowed_cidrs" {
   type        = list(string)
   description = "Networks from which members of ssh-users may log in over SSH (sshd Match rules, D-12). Everything else is denied by sshd. [] = no Match rules (rely on security groups only)."
   default     = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+
+  # Rendered into sshd_config and passed to the in-bake checks: CIDRs only.
+  validation {
+    condition     = alltrue([for c in var.ssh_allowed_cidrs : can(cidrhost(c, 0))])
+    error_message = "Every ssh_allowed_cidrs entry must be a CIDR block, e.g. 10.0.0.0/8."
+  }
 }
 
 variable "ssh_build_cidrs" {
   type        = list(string)
   description = "Extra source ranges allowed by sshd during the bake only (D-12 fallback 1, e.g. [\"<your-ip>/32\"]); removed and asserted by the final cleanup."
   default     = []
+
+  # Passed to final-cleanup.sh, which removes them literally from sshd_config: CIDRs only.
+  validation {
+    condition     = alltrue([for c in var.ssh_build_cidrs : can(cidrhost(c, 0))])
+    error_message = "Every ssh_build_cidrs entry must be a CIDR block, e.g. 198.51.100.7/32."
+  }
 }
 
 variable "os_update" {
@@ -207,5 +219,17 @@ variable "erlang_version" {
   validation {
     condition     = can(regex("^[A-Za-z0-9.+:~-]*$", var.erlang_version))
     error_message = "The erlang_version must be a Debian package version (letters, digits, . + : ~ -) or empty."
+  }
+}
+
+# ── In-bake verification (phase 006) ──────────────────────────────────────────
+variable "lynis_min_index" {
+  type        = number
+  description = "Fail the bake if the Lynis hardening index is below this (the report is downloaded to build/evidence/ first). (verify, U-V10) Lynis 3.1.4 gives a bare, UNhardened debian:trixie container 61, so 65 is the lowest value that still means something; raise it to the first real bake's index minus a few points."
+  default     = 65
+
+  validation {
+    condition     = var.lynis_min_index >= 0 && var.lynis_min_index <= 100
+    error_message = "The lynis_min_index must be between 0 and 100."
   }
 }
