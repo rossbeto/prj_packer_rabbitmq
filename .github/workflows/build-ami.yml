@@ -1,0 +1,136 @@
+# Bakes packer-hardened-rabbitmq-ami. `workflow_dispatch` is the ONLY trigger: nothing that
+# creates or publishes an image starts by itself (tests/policy/test_workflows.py enforces it).
+# PR-time validation is validate.yml, which has no cloud credentials.
+#
+# Credentials: GitHub OIDC only, no stored keys. The role's trust policy (infra/github-oidc)
+# matches this repository AND the `ami-build` environment, so a run without the environment
+# fails at AssumeRoleWithWebIdentity. Add required reviewers to the environment to make every
+# bake an approval gate. Repository variables (not secrets; none is sensitive):
+#   AWS_BUILD_ROLE_ARN   output build_role_arn of infra/github-oidc
+#   AWS_REGION           the region to bake in (the same as common.pkrvars.hcl's region)
+name: Build AMI
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test: a test- image (dev.pkrvars.hcl, short deprecation). release: release.pkrvars.hcl"
+        type: choice
+        options: [test, release]
+        default: test
+      skip-create:
+        description: "Run the whole bake (every check, the evidence) but register no AMI"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ami
+  # Never cancel a bake: killing packer skips its cleanup and orphans the builder instance,
+  # its security group and its key pair.
+  cancel-in-progress: false
+
+jobs:
+  bake:
+    name: packer build
+    runs-on: ubuntu-24.04
+    # Required for OIDC, not decoration (see the header).
+    environment: ami-build
+    permissions:
+      contents: read
+      id-token: write # this job only: the OIDC token for AssumeRoleWithWebIdentity
+    # A healthy bake is well under this; a stalled one must not hold the runner for hours.
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.3"
+          enable-cache: false
+
+      - name: Set up Packer
+        uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+        with:
+          version: "1.16.1"
+
+      - name: Ansible and the pinned collections
+        run: |
+          uv sync --frozen
+          make galaxy
+
+      - name: AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_BUILD_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: packer-${{ github.run_id }}
+          role-duration-seconds: 3600
+
+      - name: Bake
+        id: bake
+        env:
+          MODE: ${{ inputs.mode }}
+          SKIP: ${{ inputs.skip-create }}
+        run: |
+          set -euo pipefail
+          cd images/rabbitmq-debian13
+          # An argument ARRAY (L-34): every value is exactly one argument, whatever it holds.
+          # common.pkrvars.hcl FIRST: it carries the pinned base AMI and the package pins.
+          args=(-var-file=common.pkrvars.hcl)
+          case "$MODE" in
+            test) args+=(-var-file=dev.pkrvars.hcl) ;;
+            release) args+=(-var-file=release.pkrvars.hcl) ;;
+            *) echo "::error::unknown mode '$MODE'"; exit 2 ;;
+          esac
+          args+=(-var "git_commit=${GITHUB_SHA}" -var "region=${AWS_REGION}" -var "skip_create_ami=${SKIP}")
+          echo "::notice::mode=${MODE} skip-create=${SKIP} commit=${GITHUB_SHA}"
+          # The guard first: a release needs a real commit, and no bake runs on the placeholder AMI.
+          ../../scripts/check-release-vars.sh --bake . "${args[@]}"
+          packer init .
+          packer build -color=false "${args[@]}" .
+
+      - name: Verify the AMI from the outside
+        if: ${{ !inputs.skip-create }}
+        id: verify
+        run: |
+          set -euo pipefail
+          artifact=$(jq -r '.builds[-1].artifact_id' build/packer-manifest.json)
+          ami=${artifact##*:}
+          scripts/verify-ami.sh "$ami" "$AWS_REGION"
+          echo "ami=${ami}" >>"$GITHUB_OUTPUT"
+
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          MODE: ${{ inputs.mode }}
+          SKIP: ${{ inputs.skip-create }}
+          AMI: ${{ steps.verify.outputs.ami }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## packer-hardened-rabbitmq-ami"
+            echo "- mode: \`${MODE}\`, skip-create: \`${SKIP}\`, commit: \`${GITHUB_SHA}\`"
+            if [ -n "$AMI" ]; then echo "- **AMI: \`${AMI}\`** (${AWS_REGION}), verified by scripts/verify-ami.sh"; fi
+            idx=$(cat build/evidence/*/versions 2>/dev/null | sed -n 's/^lynis_hardening_index //p' || true)
+            if [ -n "$idx" ]; then echo "- Lynis hardening index: ${idx}"; fi
+            echo "- Evidence (Lynis report, package manifest, versions, systemd exposure): the \`evidence\` artifact"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      # always(): the evidence of a FAILING bake (e.g. a low Lynis index) is the point.
+      - name: Upload the manifest and the evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence
+          path: |
+            build/packer-manifest.json
+            build/evidence/
+          if-no-files-found: warn
+          retention-days: 90

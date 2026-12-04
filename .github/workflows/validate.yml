@@ -1,0 +1,51 @@
+# CI validates; it never bakes. It runs exactly `make ci` (L0 + L1 + forbidden terms + gitleaks)
+# and holds NO cloud credentials: there is no id-token permission, so this workflow cannot
+# assume the build role even by mistake. That is what makes it safe to run automatically,
+# unlike build-ami.yml, which is dispatch-only.
+name: Validate
+
+on:
+  pull_request:
+  # Also on main: catches whatever reached the branch without a green PR run (a direct push,
+  # an admin merge, or two PRs that were each green on their own).
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true # safe: validation starts nothing anywhere
+
+jobs:
+  ci:
+    name: make ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: forbidden-terms and gitleaks scan every commit, not only the tip.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.3"
+          enable-cache: false # no cache: a poisoned cache must not reach the build
+
+      - name: Set up Packer
+        uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+        with:
+          version: "1.16.1"
+
+      - name: Python dev tools (locked)
+        run: uv sync --frozen
+
+      # Docker on the hosted runner runs the pinned tool images (tools/versions.env): bats,
+      # gitleaks, actionlint, terraform, trivy.
+      - name: make ci
+        run: make ci

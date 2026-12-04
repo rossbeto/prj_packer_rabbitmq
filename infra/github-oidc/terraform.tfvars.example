@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. See docs/ci.md.
+region            = "eu-west-1"
+github_repository = "<OWNER>/<REPO>"
+# github_environment = "ami-build"   # must match build-ami.yml's `environment:`
+# create_provider    = false         # the account already has the GitHub OIDC provider
+# kms_key_arn        = ""            # only with kms_key_id in the bake
+# session_manager    = false         # only with ssh_interface = "session_manager"
+# project            = "prj_packer_rabbitmq"   # must match the bake's var.project

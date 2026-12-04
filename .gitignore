@@ -32,3 +32,6 @@ packer_cache/
 .vscode/
 .idea/
 ansible/.collections/
+# Terraform variable files hold the account's values: only the example is committed
+*.tfvars
+!*.tfvars.example
