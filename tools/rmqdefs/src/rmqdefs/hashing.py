@@ -2,7 +2,7 @@
 
 The stored form is base64(salt + H(salt + utf8(password))) with a 4-byte random salt: the format
 `rabbitmqctl export_definitions` writes and `import_definitions` reads. Cross-checked against a
-real broker in L2 (`rabbitmqctl authenticate_user`, tests/container/rabbitmq-layer.sh).
+real broker in L2 (`rabbitmqctl authenticate_user`, tests/container/in/30-first-boot.sh).
 """
 
 import base64

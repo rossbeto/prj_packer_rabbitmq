@@ -1,0 +1,25 @@
+# L2 test image: Debian 13 with systemd as PID 1, standing in for the builder. No RabbitMQ here:
+# the installer under test adds it. Built and run by tests/container/run.sh (make test-container).
+ARG DEBIAN_IMAGE
+FROM ${DEBIAN_IMAGE}
+ENV DEBIAN_FRONTEND=noninteractive
+# What the real builder has by the time the RabbitMQ layer runs (apt-baseline + the baseline
+# role): systemd, curl, jq, python3, e2fsprogs/util-linux for the data volume, openssh-server for
+# sshd -T, procps/iproute2 for the checks, python3-pika for the AMQP client checks. The image's policy-rc.d is removed: on a real host
+# there is none, and the installer must handle both cases (phase 004).
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends \
+      systemd systemd-sysv dbus ca-certificates curl jq python3 sudo e2fsprogs util-linux \
+      openssh-server procps iproute2 locales-all python3-pika >/dev/null \
+ && rm -f /usr/sbin/policy-rc.d \
+ && apt-get clean
+# Units that make no sense in a container (and slow or fail its boot).
+RUN systemctl mask systemd-udevd.service systemd-udevd-kernel.socket systemd-udevd-control.socket \
+      getty@tty1.service console-getty.service systemd-firstboot.service \
+      systemd-resolved.service systemd-timesyncd.service systemd-modules-load.service 2>/dev/null || true
+STOPSIGNAL SIGRTMIN+3
+# NOT --privileged: a privileged container sees every HOST disk in /dev, and the data-volume
+# script's last-resort elimination would then consider them (mount, or format a blank one).
+# run.sh passes CAP_SYS_ADMIN and only its own loop devices instead. systemd needs a writable
+# cgroup tree: in a private cgroup namespace, remount the container's own subtree read-write.
+ENTRYPOINT ["/bin/sh", "-c", "mount -o remount,rw /sys/fs/cgroup && exec /sbin/init"]

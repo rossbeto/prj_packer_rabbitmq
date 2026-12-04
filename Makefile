@@ -99,13 +99,8 @@ test-bats: ## bats unit tests, in the pinned bats image plus jq (built locally o
 	docker build -q --build-arg BATS_IMAGE="$$BATS_IMAGE" -t "$$BATS_JQ_IMAGE" tests/bats >/dev/null
 	$(RUN) BATS_JQ_IMAGE -- --recursive --timing tests/bats
 
-test-container: ## L2: real packages and broker in the pinned Debian 13 image (network; not part of ci)
-	. tools/versions.env; \
-	rmq=$$(sed -n 's/^rabbitmq_version *= *"\(.*\)"/\1/p' $(IMAGE_DIR)/common.pkrvars.hcl); \
-	erl=$$(sed -n 's/^erlang_version *= *"\(.*\)"/\1/p' $(IMAGE_DIR)/common.pkrvars.hcl); \
-	docker run --rm --name prjrmq-l2-rabbitmq -v "$$PWD:/w:ro" -e RABBITMQ_VERSION="$$rmq" -e ERLANG_VERSION="$$erl" \
-	  "$$DEBIAN_IMAGE" bash -c 'apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends jq python3 procps iproute2 >/dev/null && /w/tests/container/rabbitmq-layer.sh'
-	# The systemd boot checks (units, ordering, data volume on a loop device) come in phase 007.
+test-container: ## L2: the AMI life cycle in a Debian 13 systemd container (network, docker; not part of ci)
+	tests/container/run.sh
 
 # ── Definitions (phase 005). The passwords come from the environment, never from a file in the repo.
 DEFS_TEMPLATE := definitions/definitions.template.json
